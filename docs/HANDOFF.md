@@ -15,11 +15,21 @@ development, ElevenLabs TTS + offscreen playback at the end).
 
 ## Status
 
-Nothing built yet. Planning docs drafted on 2026-11-28 before the build block.
+Brief 01b (2026-11-28): scaffold builds and type-checks. Toolbar icon, "Voice on" master switch
+(right-click menu, stored in `chrome.storage.local`, badge "OFF" when unticked), and a fixed
+Mandarin test line spoken with `chrome.tts` on icon click. No extraction, language detection or
+ElevenLabs yet. Loading in Chrome and hearing audio is done by the Owner (see the 01b report).
 
 ## Commands
 
-To be filled by brief 01 (install, build, load unpacked).
+- Install: `npm install` (Node 24, npm 11). npm holds back esbuild's install script; it is not
+  needed, the build works without it.
+- Check and build: `npm run typecheck && npm run build`. The build writes `dist/` and reads
+  `ELEVENLABS_API_KEY` from `.env.local` (prints one warning if it is missing; never the key).
+- Load unpacked: Chrome > `chrome://extensions` > turn on Developer mode > Load unpacked > pick
+  the repo's `dist/` folder. After each rebuild, press the reload arrow on the Voice card.
+- Icon: `src/icons/icon.svg` is the source; the PNGs are drawn from the same geometry with
+  ImageMagick (`magick`, dev-time only) and committed.
 
 ## Known risks
 
