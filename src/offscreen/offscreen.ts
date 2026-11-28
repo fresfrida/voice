@@ -1,6 +1,7 @@
 // Offscreen document (reason AUDIO_PLAYBACK): plays the MP3 the service worker sends.
 // It only has chrome.runtime, so everything arrives by message; it never reads storage.
 import type { OffscreenCommand, OffscreenEffect, OffscreenEvent, OffscreenEventBody, OffscreenReply } from "../shared/offscreen-messages";
+import { SWITCH_FADE_MS } from "../config/constants";
 import { connectRobotEffect } from "./robot-effect";
 
 const audio = new Audio();
@@ -27,51 +28,93 @@ audio.addEventListener("ended", () => {
 audio.addEventListener("error", () => report({ event: "error", message: audio.error?.message || "audio could not play" }));
 
 /**
- * Web Audio routing for effects. A media element can be attached to Web Audio only once, so the
- * graph is created on the first effect and kept; afterwards every voice goes through it (dry
- * voices straight to the speakers). If Web Audio fails before attaching, playback stays dry.
+ * Web Audio routing: element → [effect] → master gain → speakers. The master gain fades a voice
+ * switch; effects (Robot) sit before it. A media element can be attached to Web Audio only once,
+ * so the graph is created on the first play and kept. If Web Audio fails, playback stays dry and
+ * switches cut without a fade.
  */
-let graph: { ctx: AudioContext; source: MediaElementAudioSourceNode } | null = null;
+let graph: { ctx: AudioContext; source: MediaElementAudioSourceNode; master: GainNode } | null = null;
+let graphFailed = false;
 let disconnectEffect: (() => void) | null = null;
 
-function applyEffect(effect: OffscreenEffect): void {
-  if (!effect && !graph) return; // never attached: the element plays directly
+function ensureGraph(): boolean {
+  if (graph) return true;
+  if (graphFailed) return false;
   try {
-    if (!graph) {
-      const ctx = new AudioContext();
-      graph = { ctx, source: ctx.createMediaElementSource(audio) };
-    }
+    const ctx = new AudioContext();
+    const master = ctx.createGain();
+    master.connect(ctx.destination);
+    // Last, because once attached the element only sounds through the graph.
+    const source = ctx.createMediaElementSource(audio);
+    source.connect(master);
+    graph = { ctx, source, master };
+    return true;
+  } catch (error) {
+    graphFailed = true;
+    console.error("Voice: Web Audio unavailable, playing dry without effects or fades", error);
+    return false;
+  }
+}
+
+function applyEffect(effect: OffscreenEffect): void {
+  if (!ensureGraph() || !graph) return;
+  try {
     void graph.ctx.resume();
     disconnectEffect?.();
     disconnectEffect = null;
     graph.source.disconnect();
     if (effect === "robot") {
-      disconnectEffect = connectRobotEffect(graph.ctx, graph.source, graph.ctx.destination);
+      disconnectEffect = connectRobotEffect(graph.ctx, graph.source, graph.master);
     } else {
-      graph.source.connect(graph.ctx.destination);
+      graph.source.connect(graph.master);
     }
   } catch (error) {
     console.error("Voice: effect failed, playing dry", error);
-    if (graph) {
-      try {
-        graph.source.disconnect();
-        graph.source.connect(graph.ctx.destination);
-      } catch {
-        // Nothing more to do; the error is logged.
-      }
+    try {
+      graph.source.disconnect();
+      graph.source.connect(graph.master);
+    } catch {
+      // Nothing more to do; the error is logged.
     }
   }
+}
+
+/** Ramps the master gain to `value` over `ms` (no-op without Web Audio). */
+function fadeTo(value: number, ms: number): void {
+  if (!graph) return;
+  const gain = graph.master.gain;
+  const now = graph.ctx.currentTime;
+  gain.cancelScheduledValues(now);
+  gain.setValueAtTime(gain.value, now);
+  gain.linearRampToValueAtTime(value, now + ms / 1000);
 }
 
 /** The next chunk, played the moment the current one ends (no message round trip). */
 let queued: { id: number; audio: string; effect: OffscreenEffect } | null = null;
 let currentRate = 1;
 
-function start(id: number, base64: string, effect: OffscreenEffect, startAt: number): void {
+/**
+ * A switch's new audio waiting for the old voice to fade out. Its id is not current yet, so the
+ * old audio's last events keep the old id (the service worker ignores them).
+ */
+let fadingIn: { id: number; timer: ReturnType<typeof setTimeout> } | null = null;
+
+function cancelFadeIn(): void {
+  if (fadingIn) clearTimeout(fadingIn.timer);
+  fadingIn = null;
+}
+
+function start(id: number, base64: string, effect: OffscreenEffect, startAt: number, fadeIn = false): void {
   currentId = id;
   load(base64);
   setRate(currentRate); // after load: a new src resets playbackRate to defaultPlaybackRate
   applyEffect(effect);
+  if (fadeIn) {
+    fadeTo(0, 0);
+    audio.addEventListener("playing", () => fadeTo(1, SWITCH_FADE_MS), { once: true });
+  } else {
+    fadeTo(1, 0);
+  }
   if (startAt > 0) {
     audio.addEventListener("loadedmetadata", () => { audio.currentTime = startAt; }, { once: true });
   }
@@ -110,12 +153,21 @@ function unload(): void {
 chrome.runtime.onMessage.addListener((message: OffscreenCommand, _sender, sendResponse: (reply: OffscreenReply) => void) => {
   if (message?.target !== "offscreen") return;
   switch (message.type) {
-    case "play":
+    case "play": {
       queued = null;
+      cancelFadeIn();
       currentRate = message.rate;
-      start(message.id, message.audio, message.effect, message.startAt);
+      const { id, audio: base64, effect, startAt } = message;
+      if (message.fade && graph && !audio.paused) {
+        // Voice switch: fade the old voice out on the same element, then fade the new one in.
+        fadeTo(0, SWITCH_FADE_MS);
+        fadingIn = { id, timer: setTimeout(() => { fadingIn = null; start(id, base64, effect, startAt, true); }, SWITCH_FADE_MS) };
+      } else {
+        start(id, base64, effect, startAt, message.fade);
+      }
       sendResponse({ ok: true });
       return;
+    }
     case "enqueue":
       if (currentId === -1) start(message.id, message.audio, message.effect, 0); // idle: play now
       else queued = { id: message.id, audio: message.audio, effect: message.effect };
@@ -130,6 +182,14 @@ chrome.runtime.onMessage.addListener((message: OffscreenCommand, _sender, sendRe
       sendResponse({ ok: message.id === currentId });
       return;
     case "pause":
+      if (fadingIn?.id === message.id) {
+        // Paused during the switch fade: the new audio never started; Play loads it again (resume
+        // replies ok: false for an id that is not current).
+        cancelFadeIn();
+        audio.pause();
+        sendResponse({ ok: true, currentTime: 0 });
+        return;
+      }
       if (message.id === currentId) audio.pause();
       sendResponse({ ok: message.id === currentId, currentTime: audio.currentTime });
       return;
@@ -143,6 +203,7 @@ chrome.runtime.onMessage.addListener((message: OffscreenCommand, _sender, sendRe
       return;
     case "stop":
       queued = null;
+      cancelFadeIn();
       unload();
       sendResponse({ ok: true });
       return;

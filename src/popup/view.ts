@@ -91,6 +91,8 @@ export function createView(root: HTMLElement, handlers: ViewHandlers): View {
       const off = state.status === "off";
       const working = state.status === "working";
       const playing = state.status === "playing";
+      // The old voice is still reading while the new one is prepared (shown only while playing).
+      const switching = playing && state.pendingVoice ? state.pendingVoice : null;
 
       master.set(!off, off ? PLAYER_TEXT.switchOff : PLAYER_TEXT.switchOn);
 
@@ -106,7 +108,7 @@ export function createView(root: HTMLElement, handlers: ViewHandlers): View {
       stop.set("stop", PLAYER_TEXT.stop, off || !stoppable);
 
       language.set(languageOptions(state), state.languageChosenBy === "site" && state.language ? state.language : AUTO, off);
-      voices.set(state.voiceKey, off);
+      voices.set(state.voiceKey, off, switching);
       speed.set(state.speed, off);
       provider.textContent = providerLine(state.voiceKey);
       root.dataset.status = state.status;
@@ -127,13 +129,17 @@ function statusText(state: PlayerState): string {
     const detail = kind === "speechFailed" && state.error?.detail ? ` (${state.error.detail})` : "";
     return ERROR_REASONS[kind] + detail;
   }
-  if (state.status === "working" && state.pendingVoice) return PLAYER_TEXT.switchingVoice;
+  const reading = state.status === "playing" || state.status === "paused";
+  if (reading && state.notice === "switchFailed") return PLAYER_TEXT.switchFailed;
+  if (state.status === "playing" && state.pendingVoice) return PLAYER_TEXT.switchingTo(voiceByKey(state.pendingVoice).label);
   return PLAYER_TEXT.status[state.status];
 }
 
 function toneOf(state: PlayerState): "normal" | "working" | "danger" {
   if (state.status === "error") return "danger";
-  if (state.status === "working") return "working";
+  const reading = state.status === "playing" || state.status === "paused";
+  if (reading && state.notice === "switchFailed") return "danger";
+  if (state.status === "working" || (state.status === "playing" && state.pendingVoice)) return "working";
   return "normal";
 }
 

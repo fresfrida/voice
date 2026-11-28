@@ -37,3 +37,7 @@ export const CHUNK_MAX = 220;
 export const CHUNKS_AHEAD = 2;
 /** Synthesized chunks kept in memory (voice + language + text), so switching back is instant and free. */
 export const CHUNK_CACHE_SIZE = 30;
+/** A voice or language switch gives up after this long and the old voice keeps reading. */
+export const SWITCH_TIMEOUT_MS = 8000;
+/** Fade out the old voice, then fade in the new one, over this long each (offscreen gain). */
+export const SWITCH_FADE_MS = 120;

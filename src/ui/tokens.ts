@@ -49,7 +49,10 @@ export const PLAYER_TEXT = {
     ended: "Finished. Play again",
     off: "Voice is off: no audio, no API calls",
   },
-  switchingVoice: "Switching voice…",
+  /** While the old voice keeps reading and the new one is being prepared. TENTATIVE. */
+  switchingTo: (voice: string) => `Switching to ${voice}…`,
+  /** The new voice was not ready in time; the old voice keeps reading. TENTATIVE. */
+  switchFailed: "Couldn't switch voice. Try again.",
   untitledPage: "This page",
   play: "Play",
   pause: "Pause",

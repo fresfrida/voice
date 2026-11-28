@@ -3,6 +3,8 @@ import type { Speed } from "../config/constants";
 import type { SupportedLanguage } from "../config/languages";
 import type { VoiceEntry } from "../config/voices";
 
+export type SwitchOutcome = "switched" | "failed" | "cancelled";
+
 export interface SpeakEvents {
   /** Audio started (or started again after a resume). */
   onStart(): void;
@@ -21,10 +23,13 @@ export interface VoiceProvider {
   /** Changes the speed of what is playing or paused. False if it can't (the caller restarts from the sentence). */
   setSpeed(speed: Speed): boolean;
   /**
-   * Switches voice and language for what is still to come while the current audio keeps playing.
-   * False if the provider can't (the caller restarts from the sentence).
+   * Switches voice and language from the start of the current sentence once the new audio is
+   * ready; the old voice keeps playing until then. A newer switch cancels this one. `onSettled`
+   * is called once: "switched" when the new voice is heard, "failed" when it was not ready in
+   * time (the old voice carries on), "cancelled" when a newer switch, stop or the end of the read
+   * replaced it. False if the provider can't (the caller restarts from the sentence).
    */
-  switchVoice(voice: VoiceEntry, lang: SupportedLanguage): boolean;
+  switchVoice(voice: VoiceEntry, lang: SupportedLanguage, onSettled: (outcome: SwitchOutcome) => void): boolean;
   /** Synthesizes the next part in this voice ahead of a likely tap (no-op if unsupported). */
   prefetch(voice: VoiceEntry, lang: SupportedLanguage): void;
   pause(): void;

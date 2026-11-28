@@ -12,12 +12,13 @@ import {
   INWORLD_BIT_RATE,
   INWORLD_MODEL_ID,
   INWORLD_TTS_URL,
+  SWITCH_TIMEOUT_MS,
 } from "../config/constants";
 import { LANGUAGES, type SupportedLanguage } from "../config/languages";
 import type { VoiceEntry } from "../config/voices";
 import type { OffscreenCommand, OffscreenEffect, OffscreenEvent, OffscreenReply } from "../shared/offscreen-messages";
 import { splitIntoChunks, type TextChunk } from "./chunks";
-import type { SpeakEvents, VoiceProvider } from "./provider";
+import type { SpeakEvents, SwitchOutcome, VoiceProvider } from "./provider";
 
 const OFFSCREEN_PATH = "offscreen/offscreen.html";
 /** Never more than this many synthesis requests in flight (the chunks ahead). */
@@ -42,6 +43,29 @@ interface ChunkState extends TextChunk {
   controller: AbortController | null;
 }
 
+/**
+ * A voice (or language) switch waiting for its audio. The old voice keeps playing; the new one
+ * takes over from the start of whichever sentence is playing when its audio for that sentence is
+ * ready. Only one switch request is in flight at a time: the current sentence first, then the next.
+ */
+interface PendingSwitch {
+  voice: VoiceEntry;
+  lang: SupportedLanguage;
+  /** New-voice audio by chunk index. */
+  audio: Map<number, ChunkAudio>;
+  requests: Map<number, AbortController>;
+  timer: ReturnType<typeof setTimeout>;
+  /** The new audio was sent to the player; waiting for it to be heard. */
+  applied: boolean;
+  onSettled(outcome: SwitchOutcome): void;
+}
+
+/** A hover prefetch in flight, keyed by its cache key, so a tap on that voice can reuse it. */
+interface Prefetch {
+  controller: AbortController;
+  promise: Promise<ChunkAudio>;
+}
+
 /** One read: its chunks, where playback is, and the voice and language for chunks still to come. */
 interface Session {
   id: number;
@@ -61,6 +85,8 @@ interface Session {
   duration: number;
   /** Voices already prefetched for a chunk (voice key + chunk index), so each happens once. */
   prefetched: Set<string>;
+  prefetches: Map<string, Prefetch>;
+  switching: PendingSwitch | null;
 }
 
 let session: Session | null = null;
@@ -88,6 +114,8 @@ export const inworldProvider: VoiceProvider = {
       lastTime: 0,
       duration: 0,
       prefetched: new Set(),
+      prefetches: new Map(),
+      switching: null,
     };
     if (chunks.length === 0) return events.onEnd();
     // The first request goes out at once; the offscreen document is prepared in parallel.
@@ -102,34 +130,52 @@ export const inworldProvider: VoiceProvider = {
     return true; // otherwise applied when the next chunk starts
   },
 
-  switchVoice(voice, lang) {
+  switchVoice(voice, lang, onSettled) {
     const s = session;
     if (!s || !CHUNKED_PLAYBACK) return false;
-    s.voice = voice;
-    s.lang = lang;
-    // The chunk playing now finishes in the old voice; everything after it uses the new one.
-    const from = s.playing === s.current ? s.current + 1 : s.current;
-    for (const chunk of s.chunks.slice(from)) resetChunk(chunk);
-    if (s.queued !== null) {
-      s.queued = null;
-      void send({ target: "offscreen", type: "clearQueue" });
+    settleSwitch(s, "cancelled"); // the last tap wins
+    // Only the new voice's sentence is wanted now: abort old-voice requests and other prefetches.
+    // Old-voice chunks already synthesized stay queued, so the old voice keeps talking meanwhile.
+    for (const chunk of s.chunks) if (chunk.controller) resetChunk(chunk);
+    const keep = s.chunks[s.current] ? cacheKey(voice, lang, s.chunks[s.current].text) : "";
+    for (const [key, prefetch] of s.prefetches) {
+      if (key !== keep) {
+        prefetch.controller.abort();
+        s.prefetches.delete(key);
+      }
     }
-    if (from < s.chunks.length) request(s, from);
+    const pending: PendingSwitch = {
+      voice,
+      lang,
+      audio: new Map(),
+      requests: new Map(),
+      timer: setTimeout(() => onSwitchTimeout(s, pending), SWITCH_TIMEOUT_MS),
+      applied: false,
+      onSettled,
+    };
+    s.switching = pending;
+    requestSwitchAudio(s);
     return true;
   },
 
   prefetch(voice, lang) {
     const s = session;
-    if (!s || !CHUNKED_PLAYBACK) return;
-    const index = s.playing === s.current ? s.current + 1 : s.current;
+    if (!s || !CHUNKED_PLAYBACK || s.switching) return;
+    // A switch starts from the current sentence, so that is the one worth preparing.
+    const index = s.current;
     const chunk = s.chunks[index];
     const marker = `${voice.key}|${lang}|${index}`;
-    if (!chunk || s.prefetched.has(marker) || cache.has(cacheKey(voice, lang, chunk.text))) return;
+    const key = chunk ? cacheKey(voice, lang, chunk.text) : "";
+    if (!chunk || s.prefetched.has(marker) || cache.has(key) || s.prefetches.has(key)) return;
     if (inFlight(s) >= MAX_IN_FLIGHT) return;
     s.prefetched.add(marker);
-    void synthesize(chunk.text, voice, lang, new AbortController().signal).catch(() => {
-      // A failed prefetch only means the tap will synthesize normally.
-    });
+    const controller = new AbortController();
+    const promise = synthesize(chunk.text, voice, lang, controller.signal);
+    s.prefetches.set(key, { controller, promise });
+    promise.then(
+      () => s.prefetches.delete(key),
+      () => s.prefetches.delete(key), // a failed prefetch only means a tap synthesizes normally
+    );
   },
 
   pause() {
@@ -147,6 +193,8 @@ export const inworldProvider: VoiceProvider = {
     if (!s) return false;
     s.paused = false;
     await ensureOffscreenDocument();
+    // A switch made while paused starts on Play, from the paused sentence, once its audio is ready.
+    if (applySwitchIfReady(s)) return true;
     if (s.playing === null) {
       playCurrentIfReady(s); // paused in a gap between chunks
       return true;
@@ -231,7 +279,14 @@ chrome.runtime.onMessage.addListener((message: OffscreenEvent) => {
       s.playing = index;
       if (s.queued === index) s.queued = null;
       s.events.onStart();
-      requestAhead(s, index); // synthesize the next chunks while this one plays
+      if (s.switching?.applied) settleSwitch(s, "switched"); // the new voice is heard
+      if (s.switching) {
+        // The old voice moved on to this sentence: aim the switch at it.
+        requestSwitchAudio(s);
+        if (applySwitchIfReady(s)) return;
+      } else {
+        requestAhead(s, index); // synthesize the next chunks while this one plays
+      }
       enqueueNextIfReady(s);
       return;
     case "time": {
@@ -244,6 +299,7 @@ chrome.runtime.onMessage.addListener((message: OffscreenEvent) => {
     case "ended": {
       if (index !== s.playing) return;
       if (index === s.chunks.length - 1) {
+        settleSwitch(s, "cancelled");
         session = null;
         void closeOffscreenDocument();
         return s.events.onEnd();
@@ -252,6 +308,10 @@ chrome.runtime.onMessage.addListener((message: OffscreenEvent) => {
       s.lastTime = 0;
       if (s.queued === index + 1) return; // the offscreen player starts it by itself
       s.playing = null;
+      if (s.switching) {
+        requestSwitchAudio(s);
+        if (applySwitchIfReady(s)) return;
+      }
       if (s.chunks[s.current].audio) playCurrentIfReady(s);
       else s.events.onWaiting(); // the next chunk is still being synthesized
       return;
@@ -260,6 +320,99 @@ chrome.runtime.onMessage.addListener((message: OffscreenEvent) => {
       return s.events.onError(message.message);
   }
 });
+
+/** Requests the new voice's audio for the current sentence, then the next (one at a time). */
+function requestSwitchAudio(s: Session): void {
+  const pending = s.switching;
+  if (!pending || pending.applied) return;
+  // Sentences the old voice has already passed are no longer needed.
+  for (const [index, controller] of pending.requests) {
+    if (index < s.current) {
+      controller.abort();
+      pending.requests.delete(index);
+    }
+  }
+  for (const index of pending.audio.keys()) if (index < s.current) pending.audio.delete(index);
+  if (pending.requests.size > 0) return;
+  const index = [s.current, s.current + 1].find((i) => s.chunks[i] && !pending.audio.has(i));
+  if (index === undefined) return;
+
+  const text = s.chunks[index].text;
+  const prefetch = s.prefetches.get(cacheKey(pending.voice, pending.lang, text));
+  const controller = prefetch?.controller ?? new AbortController();
+  pending.requests.set(index, controller);
+  (prefetch?.promise ?? synthesize(text, pending.voice, pending.lang, controller.signal)).then(
+    (audio) => {
+      if (session !== s || s.switching !== pending) return;
+      pending.requests.delete(index);
+      pending.audio.set(index, audio);
+      if (!applySwitchIfReady(s)) requestSwitchAudio(s);
+    },
+    (error: Error) => {
+      if (controller.signal.aborted || session !== s || s.switching !== pending) return;
+      console.warn(`Voice: switching to ${pending.voice.label} failed (${error.message})`);
+      failSwitch(s);
+    },
+  );
+}
+
+/**
+ * Hands over to the new voice from the start of the current sentence, if its audio is ready and
+ * playback is not paused. Returns true if it did.
+ */
+function applySwitchIfReady(s: Session): boolean {
+  const pending = s.switching;
+  const audio = pending?.audio.get(s.current);
+  if (!pending || pending.applied || s.paused || !audio) return false;
+  clearTimeout(pending.timer);
+  pending.applied = true;
+  s.voice = pending.voice;
+  s.lang = pending.lang;
+  for (const chunk of s.chunks) resetChunk(chunk); // old-voice audio is no longer wanted
+  for (const [index, ready] of pending.audio) s.chunks[index].audio = ready;
+  // A new id: events still coming from the old voice's audio of this same sentence are ignored.
+  s.id = nextSessionId++;
+  s.playing = s.current;
+  s.queued = null;
+  s.lastTime = 0;
+  s.prefetched.clear();
+  void (async () => {
+    await ensureOffscreenDocument();
+    if (session !== s || s.playing !== s.current) return;
+    await send(playCommand(s, s.current, audio, 0, true));
+  })();
+  return true;
+}
+
+function onSwitchTimeout(s: Session, pending: PendingSwitch): void {
+  if (session !== s || s.switching !== pending || pending.applied) return;
+  if (s.paused && pending.audio.has(s.current)) return; // ready: it starts on Play
+  console.warn(`Voice: switching to ${pending.voice.label} timed out after ${SWITCH_TIMEOUT_MS} ms`);
+  failSwitch(s);
+}
+
+/** The new voice could not be had in time: the old voice carries on and synthesizes ahead again. */
+function failSwitch(s: Session): void {
+  settleSwitch(s, "failed");
+  if (s.playing === s.current) {
+    requestAhead(s, s.current);
+    enqueueNextIfReady(s);
+  } else {
+    request(s, s.current); // in a gap: its old-voice request was aborted at the tap
+    request(s, s.current + 1);
+    playCurrentIfReady(s);
+  }
+}
+
+/** Ends the pending switch (if any): stops its timer and requests and reports the outcome once. */
+function settleSwitch(s: Session, outcome: SwitchOutcome): void {
+  const pending = s.switching;
+  if (!pending) return;
+  s.switching = null;
+  clearTimeout(pending.timer);
+  for (const controller of pending.requests.values()) controller.abort();
+  pending.onSettled(outcome);
+}
 
 async function synthesize(text: string, voice: VoiceEntry, lang: SupportedLanguage, signal: AbortSignal): Promise<ChunkAudio> {
   const key = cacheKey(voice, lang, text);
@@ -311,8 +464,8 @@ function charIndexAt(chunk: ChunkState, time: number, duration: number): number 
   return duration > 0 ? Math.min(chunk.text.length, Math.floor((time / duration) * chunk.text.length)) : 0;
 }
 
-function playCommand(s: Session, index: number, audio: ChunkAudio, startAt: number): OffscreenCommand {
-  return { target: "offscreen", type: "play", id: audioId(s, index), audio: audio.audio, startAt, rate: s.rate, effect: audio.effect };
+function playCommand(s: Session, index: number, audio: ChunkAudio, startAt: number, fade = false): OffscreenCommand {
+  return { target: "offscreen", type: "play", id: audioId(s, index), audio: audio.audio, startAt, rate: s.rate, effect: audio.effect, fade };
 }
 
 /** Offscreen audio ids encode the session and the chunk, so events from an old read are ignored. */
@@ -345,7 +498,9 @@ function stopSession(): void {
   const s = session;
   session = null;
   if (!s) return;
+  settleSwitch(s, "cancelled");
   for (const chunk of s.chunks) chunk.controller?.abort();
+  for (const prefetch of s.prefetches.values()) prefetch.controller.abort();
   void send({ target: "offscreen", type: "stop" }).then(() => closeOffscreenDocument());
 }
 

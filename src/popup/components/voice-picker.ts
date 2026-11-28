@@ -10,7 +10,8 @@ export interface VoiceGroupRow {
 
 export interface VoicePicker {
   el: HTMLElement;
-  set(selectedKey: string, disabled: boolean): void;
+  /** `busyKey`: the chip whose voice is being switched to (shows a spinner), or null. */
+  set(selectedKey: string, disabled: boolean, busyKey: string | null): void;
 }
 
 /**
@@ -84,10 +85,11 @@ export function createVoicePicker(
   el.append(heading, group);
   return {
     el,
-    set(selectedKey, disabled) {
+    set(selectedKey, disabled, busyKey) {
       for (const chip of chips) {
         const selected = chip.dataset.key === selectedKey;
         chip.setAttribute("aria-checked", String(selected));
+        chip.setAttribute("aria-busy", String(chip.dataset.key === busyKey));
         chip.tabIndex = selected ? 0 : -1;
         chip.disabled = disabled;
       }

@@ -10,7 +10,7 @@ import { VOICE_PROVIDER, type Speed } from "../config/constants";
 import { voiceByKey } from "../config/voices";
 import { browserProvider } from "../voice/browser";
 import { inworldProvider } from "../voice/inworld";
-import type { VoiceProvider } from "../voice/provider";
+import type { SwitchOutcome, VoiceProvider } from "../voice/provider";
 import { setLookEverywhere } from "./icon-state";
 import {
   EMPTY_STATE,
@@ -29,6 +29,12 @@ const SENTENCE_END = /[。！？.!?]/g;
 let generation = 0;
 /** True while an utterance started by this worker instance exists (playing or natively paused). */
 let utteranceAlive = false;
+
+/**
+ * The voice and language being heard when the first of a run of switch taps came in, so a switch
+ * that fails can put the choice back. Null while no switch is pending.
+ */
+let beforeSwitch: { voiceId: string; language: SupportedLanguage; languageChosenBy: PlayerState["languageChosenBy"]; languageBySite: Record<string, SupportedLanguage> } | null = null;
 
 /** The active voice provider: free Chrome voice while building, Inworld for the demo. */
 const voice: VoiceProvider = VOICE_PROVIDER === "inworld" ? inworldProvider : browserProvider;
@@ -109,6 +115,7 @@ async function startRead(tabId: number): Promise<void> {
 /** Speaks reading.text from reading.offset, reporting progress over the whole text. */
 async function speakFrom(context: ReadingContext): Promise<void> {
   const gen = ++generation;
+  beforeSwitch = null;
   setReading(context);
   const settings = await getSettings();
   const chosenVoice = voiceByKey(settings.voiceId);
@@ -119,11 +126,11 @@ async function speakFrom(context: ReadingContext): Promise<void> {
 
   voice.speak(context.text.slice(context.offset), context.language, chosenVoice, settings.speed, {
     onStart: () => {
-      if (current()) void commit({ ...getState(), status: "playing", pendingVoice: undefined, error: undefined });
+      // A pending switch keeps its pendingVoice until it settles (the old voice may start its next sentence first).
+      if (current()) void commit({ ...getState(), status: "playing", pendingVoice: beforeSwitch ? getState().pendingVoice : undefined, error: undefined });
     },
     onWaiting: () => {
-      // Only a voice or language switch shows a status; an ordinary gap between chunks is silent.
-      if (current() && getState().pendingVoice) void commit({ ...getState(), status: "working" });
+      // A gap between chunks stays silent; a pending switch already shows "Switching to …".
     },
     onProgress: (charIndex) => {
       if (!current()) return;
@@ -135,7 +142,8 @@ async function speakFrom(context: ReadingContext): Promise<void> {
       if (!current()) return;
       utteranceAlive = false;
       setReading(null);
-      void commit({ ...getState(), status: "ended", progress: 1 });
+      beforeSwitch = null;
+      void commit({ ...getState(), status: "ended", progress: 1, pendingVoice: undefined });
     },
     onInterrupted: () => {
       if (!current()) return;
@@ -158,12 +166,12 @@ async function pause(tabId: number): Promise<void> {
   } else {
     await silence(); // resume() speaks again from the sentence start
   }
-  await commit({ ...getState(), status: "paused" });
+  await commit({ ...getState(), status: "paused", notice: undefined });
 }
 
 async function resume(): Promise<void> {
   if (PAUSE_METHOD === "native" && utteranceAlive && (await voice.resume())) {
-    await commit({ ...getState(), status: "playing" });
+    await commit({ ...getState(), status: "playing", notice: undefined });
     return;
   }
   return speakFromCurrentSentence({});
@@ -191,22 +199,64 @@ async function setSpeed(tabId: number, speed: Speed): Promise<void> {
   if (state.status === "paused") await silence(); // Play then speaks from the sentence at the new speed
 }
 
-/** Saves the voice for every language; a read in progress continues from its sentence in it. */
+/**
+ * Saves the voice for every language; a read in progress switches to it from the current
+ * sentence. Inworld keeps the old voice playing until the new one is ready (or gives up).
+ */
 async function setVoice(tabId: number, voiceKey: string): Promise<void> {
-  await updateSettings({ voiceId: voiceByKey(voiceKey).key });
+  const chosen = voiceByKey(voiceKey);
+  const settings = await getSettings();
+  if (chosen.key === settings.voiceId) return; // already the chosen voice (heard, or being switched to)
   const state = getState();
+  const reading = getReading();
+  const live = state.tabId === tabId && (state.status === "playing" || state.status === "paused") && reading !== null;
+  if (live && utteranceAlive) rememberBeforeSwitch(settings.voiceId, settings.languageBySite);
+  await updateSettings({ voiceId: chosen.key });
   if (state.tabId !== tabId) return; // the popup re-renders with the new voice
-  if (state.status === "playing" || state.status === "paused") {
-    // Inworld: the current sentence finishes, the next one comes in the new voice.
-    const reading = getReading();
-    if (reading && utteranceAlive && voice.switchVoice(voiceByKey(voiceKey), reading.language)) {
-      await commit({ ...state, pendingVoice: voiceByKey(voiceKey).key });
+  if (live) {
+    if (utteranceAlive && voice.switchVoice(chosen, reading.language, settleSwitch(generation))) {
+      await commit({ ...getState(), pendingVoice: chosen.key, notice: undefined });
       return;
     }
     await commit({ ...state, status: "working", progress: state.progress });
     return speakFromCurrentSentence({});
   }
   if (state.status === "working") return startRead(tabId);
+}
+
+/** Keeps what was being heard before the first of a run of switch taps (later taps keep it). */
+function rememberBeforeSwitch(voiceId: string, languageBySite: Record<string, SupportedLanguage>): void {
+  const state = getState();
+  const reading = getReading();
+  if (beforeSwitch || !reading) return;
+  beforeSwitch = { voiceId, language: reading.language, languageChosenBy: state.languageChosenBy, languageBySite: { ...languageBySite } };
+}
+
+/** What a switch's outcome does to the player. Ignored once the read it belongs to is gone. */
+function settleSwitch(gen: number): (outcome: SwitchOutcome) => void {
+  return (outcome) => {
+    if (gen !== generation || outcome === "cancelled") return; // replaced by a newer tap, or stopped
+    const before = beforeSwitch;
+    beforeSwitch = null;
+    if (outcome === "switched") {
+      void commit({ ...getState(), pendingVoice: undefined });
+      return;
+    }
+    // Failed: the old voice is still reading, so the choice shown goes back to it.
+    void (async () => {
+      if (before) {
+        await updateSettings({ voiceId: before.voiceId, languageBySite: before.languageBySite });
+        const reading = getReading();
+        if (reading) setReading({ ...reading, language: before.language });
+      }
+      await commit({
+        ...getState(),
+        pendingVoice: undefined,
+        notice: "switchFailed",
+        ...(before ? { language: before.language, languageChosenBy: before.languageChosenBy } : {}),
+      });
+    })();
+  };
 }
 
 /** Hover or focus on a voice chip while reading: synthesize the next part in that voice early. */
@@ -222,7 +272,7 @@ async function stop(tabId: number): Promise<void> {
   if (state.tabId !== tabId) return;
   await silence();
   setReading(null);
-  await commit({ ...state, status: "idle", progress: 0, error: undefined });
+  await commit({ ...state, status: "idle", progress: 0, error: undefined, pendingVoice: undefined, notice: undefined });
 }
 
 /** Navigation or tab close: stop if this tab is the one being read. */
@@ -236,6 +286,11 @@ export async function stopIfReading(tabId: number): Promise<void> {
 
 async function setLanguage(tabId: number, language: SupportedLanguage | "auto"): Promise<void> {
   const state = getState();
+  const switchable = state.tabId === tabId && (state.status === "playing" || state.status === "paused") && getReading() !== null && language !== "auto" && utteranceAlive;
+  if (switchable) {
+    const settings = await getSettings();
+    rememberBeforeSwitch(settings.voiceId, settings.languageBySite);
+  }
   const hostname = state.tabId === tabId && state.hostname ? state.hostname : (await tabInfo(tabId)).hostname;
   if (hostname) {
     const languageBySite = { ...(await getSettings()).languageBySite };
@@ -245,11 +300,12 @@ async function setLanguage(tabId: number, language: SupportedLanguage | "auto"):
   }
   if (state.tabId !== tabId) return; // the popup re-renders from the saved choice
   if ((state.status === "playing" || state.status === "paused") && getReading() && language !== "auto") {
-    // Same text, new language: Inworld switches at the next sentence; otherwise restart from this one.
+    // Same text, new language: Inworld switches from this sentence once ready; otherwise restart from it.
     const reading = getReading()!;
-    if (utteranceAlive && voice.switchVoice(voiceByKey((await getSettings()).voiceId), language)) {
+    const chosenVoice = voiceByKey((await getSettings()).voiceId);
+    if (utteranceAlive && voice.switchVoice(chosenVoice, language, settleSwitch(generation))) {
       setReading({ ...reading, language });
-      await commit({ ...state, language, languageChosenBy: "site", pendingVoice: state.voiceKey });
+      await commit({ ...getState(), language, languageChosenBy: "site", pendingVoice: chosenVoice.key, notice: undefined });
       return;
     }
     await commit({ ...state, status: "working", language, languageChosenBy: "site" });
@@ -313,6 +369,7 @@ async function tabInfo(tabId: number): Promise<{ title: string; hostname: string
 /** Stops any sound and invalidates every pending event and extraction. */
 async function silence(): Promise<void> {
   generation++;
+  beforeSwitch = null;
   utteranceAlive = false;
   voice.stop();
 }

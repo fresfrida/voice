@@ -58,8 +58,10 @@ export interface PlayerState {
   voiceKey: string;
   /** The chosen speed; filled in from settings for the popup. */
   speed: Speed;
-  /** A voice the user just picked that has not started speaking yet (shown at once in the popup). */
+  /** A voice the user just picked that is not heard yet: the old voice keeps reading until it is ready. */
   pendingVoice?: string;
+  /** A recoverable problem shown in the status line while reading goes on (the switch timed out or failed). */
+  notice?: "switchFailed";
   error?: PlayerError;
 }
 

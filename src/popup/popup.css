@@ -244,6 +244,25 @@ p, h1 { margin: 0; }
   font-weight: var(--weight-semibold);
 }
 .chip:disabled { opacity: var(--disabled-opacity); cursor: default; }
+/* Switching to this voice: a small spinner in the corner, so the label never shifts. */
+.chip { position: relative; }
+.chip[aria-busy="true"]::after {
+  content: "";
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  width: var(--spinner-size);
+  height: var(--spinner-size);
+  box-sizing: border-box;
+  border: var(--spinner-stroke) solid currentColor;
+  border-top-color: transparent;
+  border-radius: var(--radius-full);
+  animation: chip-spin var(--motion-slow) linear infinite;
+}
+@keyframes chip-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .chip[aria-busy="true"]::after { animation: none; }
+}
 
 .provider { font-size: var(--font-12); color: var(--color-muted); }
 .player[data-status="off"] .page,

@@ -55,4 +55,6 @@
   --indeterminate-width: 30%;
   --motion-slow: 1.2s;
   --motion-fast: 120ms;
+  --spinner-size: 10px;          /* chip spinner while a voice switch is pending */
+  --spinner-stroke: 2px;
 }
