@@ -1,7 +1,12 @@
-// Inworld text-to-speech. The only file that knows Inworld. One request returns the whole MP3
-// (base64 `audioContent`) and word timestamps; an offscreen document plays it.
+// Inworld text-to-speech. The only file that knows Inworld.
+// The text is synthesized in sentence chunks (src/voice/chunks.ts): chunk 1 plays as soon as it
+// is back, and the next chunk is synthesized while the current one plays, so the first audio
+// and a voice switch wait for one sentence, not the whole text. An offscreen document plays
+// the MP3 chunks in order on one <audio> element.
 import {
   type Speed,
+  CHUNK_CACHE_SIZE,
+  CHUNKED_PLAYBACK,
   INWORLD_AUDIO_ENCODING,
   INWORLD_BIT_RATE,
   INWORLD_MODEL_ID,
@@ -10,9 +15,12 @@ import {
 import { LANGUAGES, type SupportedLanguage } from "../config/languages";
 import type { VoiceEntry } from "../config/voices";
 import type { OffscreenCommand, OffscreenEffect, OffscreenEvent, OffscreenReply } from "../shared/offscreen-messages";
+import { splitIntoChunks, type TextChunk } from "./chunks";
 import type { SpeakEvents, VoiceProvider } from "./provider";
 
 const OFFSCREEN_PATH = "offscreen/offscreen.html";
+/** Never more than this many synthesis requests in flight (current + next). */
+const MAX_IN_FLIGHT = 2;
 
 interface InworldResponse {
   audioContent?: string;
@@ -21,77 +29,250 @@ interface InworldResponse {
   message?: string;
 }
 
-/** What is loaded in the player: kept here so a pause can survive the offscreen document closing. */
-interface Playback {
-  id: number;
+/** Synthesized audio for one chunk, with word timings mapped to characters of that chunk. */
+interface ChunkAudio {
   audio: string;
-  textLength: number;
-  /** Character offset in the text where each timed word starts, with its start time. */
   wordChars: number[];
   wordTimes: number[];
-  events: SpeakEvents;
-  lastTime: number;
-  duration: number;
-  /** Playback rate (the player's speed) and effect, re-sent if the document is recreated. */
-  rate: Speed;
   effect: OffscreenEffect;
 }
 
-let playback: Playback | null = null;
-/** Bumped on every speak and stop; replies and events for an older id are ignored. */
-let latestId = 0;
-let controller: AbortController | null = null;
+interface ChunkState extends TextChunk {
+  audio: ChunkAudio | null;
+  /** Identifies the request that may fill this chunk; a stale reply (old voice) is ignored. */
+  token: number;
+  controller: AbortController | null;
+}
+
+/** One read: its chunks, where playback is, and the voice and language for chunks still to come. */
+interface Session {
+  id: number;
+  chunks: ChunkState[];
+  voice: VoiceEntry;
+  lang: SupportedLanguage;
+  events: SpeakEvents;
+  rate: Speed;
+  /** Index of the chunk being played, or waited for. */
+  current: number;
+  /** Index loaded in the offscreen player (playing or paused), or null in a gap between chunks. */
+  playing: number | null;
+  /** Index sent with `enqueue`, to start right after `playing`. */
+  queued: number | null;
+  paused: boolean;
+  lastTime: number;
+  duration: number;
+  /** Voices already prefetched for a chunk (voice key + chunk index), so each happens once. */
+  prefetched: Set<string>;
+}
+
+let session: Session | null = null;
+let nextSessionId = 1;
+let nextToken = 1;
 let creatingDocument: Promise<void> | null = null;
-/** Latest speed, so a change during synthesis applies when playback starts. */
-let pendingRate: Speed | null = null;
+/** Most recently used chunks: voice + language + text → audio. */
+const cache = new Map<string, ChunkAudio>();
 
 export const inworldProvider: VoiceProvider = {
   speak(text, lang, voice, speed, events) {
-    stopPlayback();
-    const id = ++latestId;
-    pendingRate = speed;
-    controller = new AbortController();
-    void synthesizeAndPlay(id, text, lang, voice, events, controller.signal);
+    stopSession();
+    const chunks = splitIntoChunks(text).map((chunk) => ({ ...chunk, audio: null, token: 0, controller: null }));
+    session = {
+      id: nextSessionId++,
+      chunks,
+      voice,
+      lang,
+      events,
+      rate: speed,
+      current: 0,
+      playing: null,
+      queued: null,
+      paused: false,
+      lastTime: 0,
+      duration: 0,
+      prefetched: new Set(),
+    };
+    if (chunks.length === 0) return events.onEnd();
+    // The first request goes out at once; the offscreen document is prepared in parallel.
+    request(session, 0);
+    void ensureOffscreenDocument();
   },
+
   setSpeed(speed) {
-    pendingRate = speed;
-    const current = playback;
-    if (!current) return controller !== null; // synthesizing: applied when playback starts
-    current.rate = speed;
-    void send({ target: "offscreen", type: "setRate", id: current.id, rate: speed });
+    if (!session) return false;
+    session.rate = speed;
+    if (session.playing !== null) void send({ target: "offscreen", type: "setRate", id: audioId(session, session.playing), rate: speed });
+    return true; // otherwise applied when the next chunk starts
+  },
+
+  switchVoice(voice, lang) {
+    const s = session;
+    if (!s || !CHUNKED_PLAYBACK) return false;
+    s.voice = voice;
+    s.lang = lang;
+    // The chunk playing now finishes in the old voice; everything after it uses the new one.
+    const from = s.playing === s.current ? s.current + 1 : s.current;
+    for (const chunk of s.chunks.slice(from)) resetChunk(chunk);
+    if (s.queued !== null) {
+      s.queued = null;
+      void send({ target: "offscreen", type: "clearQueue" });
+    }
+    if (from < s.chunks.length) request(s, from);
     return true;
   },
-  pause() {
-    const current = playback;
-    if (!current) return;
-    void send({ target: "offscreen", type: "pause", id: current.id }).then((reply) => {
-      if (reply?.currentTime !== undefined) current.lastTime = reply.currentTime;
+
+  prefetch(voice, lang) {
+    const s = session;
+    if (!s || !CHUNKED_PLAYBACK) return;
+    const index = s.playing === s.current ? s.current + 1 : s.current;
+    const chunk = s.chunks[index];
+    const marker = `${voice.key}|${lang}|${index}`;
+    if (!chunk || s.prefetched.has(marker) || cache.has(cacheKey(voice, lang, chunk.text))) return;
+    if (inFlight(s) >= MAX_IN_FLIGHT) return;
+    s.prefetched.add(marker);
+    void synthesize(chunk.text, voice, lang, new AbortController().signal).catch(() => {
+      // A failed prefetch only means the tap will synthesize normally.
     });
   },
+
+  pause() {
+    const s = session;
+    if (!s) return;
+    s.paused = true;
+    if (s.playing === null) return;
+    void send({ target: "offscreen", type: "pause", id: audioId(s, s.playing) }).then((reply) => {
+      if (reply?.currentTime !== undefined) s.lastTime = reply.currentTime;
+    });
+  },
+
   async resume() {
-    const current = playback;
-    if (!current) return false;
+    const s = session;
+    if (!s) return false;
+    s.paused = false;
     await ensureOffscreenDocument();
-    const reply = await send({ target: "offscreen", type: "resume", id: current.id });
-    // Chrome closes a silent offscreen document after 30 s: load the audio again and seek.
-    if (!reply?.ok) await send(playCommand(current, current.lastTime));
+    if (s.playing === null) {
+      playCurrentIfReady(s); // paused in a gap between chunks
+      return true;
+    }
+    const reply = await send({ target: "offscreen", type: "resume", id: audioId(s, s.playing) });
+    // Chrome closes a silent offscreen document after 30 s: load the chunk again and seek.
+    if (!reply?.ok) {
+      const chunk = s.chunks[s.playing];
+      if (chunk.audio) {
+        await send(playCommand(s, s.playing, chunk.audio, s.lastTime));
+        s.queued = null;
+        enqueueNextIfReady(s);
+      }
+    }
     return true;
   },
+
   stop() {
-    stopPlayback();
+    stopSession();
   },
 };
 
-async function synthesizeAndPlay(
-  id: number,
-  text: string,
-  lang: SupportedLanguage,
-  voice: VoiceEntry,
-  events: SpeakEvents,
-  signal: AbortSignal,
-): Promise<void> {
-  if (!__INWORLD_API_KEY__) return events.onError("Inworld key missing in .env.local");
-  if (!voice.inworldVoiceId) return events.onError(`voice "${voice.label}" is not set up in Inworld yet`);
+/** Synthesizes a chunk (from the cache if possible) and plays or queues it when it arrives. */
+function request(s: Session, index: number): void {
+  const chunk = s.chunks[index];
+  if (!chunk || chunk.audio || chunk.controller) return;
+  const token = nextToken++;
+  chunk.token = token;
+  const controller = new AbortController();
+  chunk.controller = controller;
+  const { voice, lang } = s;
+  synthesize(chunk.text, voice, lang, controller.signal).then(
+    (audio) => {
+      if (session !== s || chunk.token !== token) return; // stopped, or the voice changed meanwhile
+      chunk.controller = null;
+      chunk.audio = audio;
+      onChunkReady(s, index);
+    },
+    (error: Error) => {
+      if (controller.signal.aborted || session !== s || chunk.token !== token) return;
+      chunk.controller = null;
+      s.events.onError(error.message);
+    },
+  );
+}
+
+function onChunkReady(s: Session, index: number): void {
+  if (index === s.current) playCurrentIfReady(s);
+  else if (index === s.current + 1) enqueueNextIfReady(s);
+}
+
+function playCurrentIfReady(s: Session): void {
+  const chunk = s.chunks[s.current];
+  if (s.paused || s.playing !== null || !chunk?.audio) return;
+  s.playing = s.current;
+  s.lastTime = 0;
+  void (async () => {
+    await ensureOffscreenDocument();
+    if (session !== s || s.playing !== s.current) return;
+    await send(playCommand(s, s.current, chunk.audio!, 0));
+  })();
+}
+
+function enqueueNextIfReady(s: Session): void {
+  const next = s.current + 1;
+  const chunk = s.chunks[next];
+  if (s.playing !== s.current || s.queued === next || !chunk?.audio) return;
+  s.queued = next;
+  void send({ target: "offscreen", type: "enqueue", id: audioId(s, next), audio: chunk.audio.audio, effect: chunk.audio.effect });
+}
+
+/** Events from the offscreen document. Registered at the top level so they wake the worker. */
+chrome.runtime.onMessage.addListener((message: OffscreenEvent) => {
+  if (message?.target !== "service-worker" || message.source !== "offscreen") return;
+  const s = session;
+  if (!s) return;
+  const index = indexOf(s, message.id);
+  if (index === null) return;
+  switch (message.event) {
+    case "playing":
+      s.current = index;
+      s.playing = index;
+      if (s.queued === index) s.queued = null;
+      s.events.onStart();
+      request(s, index + 1); // synthesize the next chunk while this one plays
+      enqueueNextIfReady(s);
+      return;
+    case "time": {
+      if (index !== s.playing) return;
+      s.lastTime = message.currentTime;
+      s.duration = message.duration;
+      const chunk = s.chunks[index];
+      return s.events.onProgress(chunk.start + charIndexAt(chunk, message.currentTime, message.duration));
+    }
+    case "ended": {
+      if (index !== s.playing) return;
+      if (index === s.chunks.length - 1) {
+        session = null;
+        void closeOffscreenDocument();
+        return s.events.onEnd();
+      }
+      s.current = index + 1;
+      s.lastTime = 0;
+      if (s.queued === index + 1) return; // the offscreen player starts it by itself
+      s.playing = null;
+      if (s.chunks[s.current].audio) playCurrentIfReady(s);
+      else s.events.onWaiting(); // the next chunk is still being synthesized
+      return;
+    }
+    case "error":
+      return s.events.onError(message.message);
+  }
+});
+
+async function synthesize(text: string, voice: VoiceEntry, lang: SupportedLanguage, signal: AbortSignal): Promise<ChunkAudio> {
+  const key = cacheKey(voice, lang, text);
+  const cached = cache.get(key);
+  if (cached) {
+    cache.delete(key); // move to most recently used
+    cache.set(key, cached);
+    return cached;
+  }
+  if (!__INWORLD_API_KEY__) throw new Error("Inworld key missing in .env.local");
+  if (!voice.inworldVoiceId) throw new Error(`voice "${voice.label}" is not set up in Inworld yet`);
 
   let response: Response;
   try {
@@ -109,36 +290,28 @@ async function synthesizeAndPlay(
       signal,
     });
   } catch (error) {
-    if (signal.aborted) return; // stopped on purpose
-    return events.onError(`Inworld could not be reached (${(error as Error).message})`);
+    if (signal.aborted) throw error;
+    throw new Error(`Inworld could not be reached (${(error as Error).message})`);
   }
   const json = (await response.json().catch(() => ({}))) as InworldResponse;
-  if (id !== latestId) return; // stopped or replaced while waiting
-  if (!response.ok) return events.onError(`Inworld ${response.status}: ${json.message ?? response.statusText}`);
-  if (!json.audioContent) return events.onError("Inworld returned no audio");
+  if (!response.ok) throw new Error(`Inworld ${response.status}: ${json.message ?? response.statusText}`);
+  if (!json.audioContent) throw new Error("Inworld returned no audio");
   console.info(`Voice: Inworld processed ${json.usage?.processedCharactersCount ?? "?"} characters`);
 
   const alignment = json.timestampInfo?.wordAlignment;
-  const { wordChars, wordTimes } = mapWordsToText(alignment?.words ?? [], alignment?.wordStartTimeSeconds ?? []);
-  playback = {
-    id,
+  const audio: ChunkAudio = {
     audio: json.audioContent,
-    textLength: text.length,
-    wordChars,
-    wordTimes,
-    events,
-    lastTime: 0,
-    duration: 0,
-    rate: pendingRate ?? 1,
+    ...mapWordsToText(alignment?.words ?? [], alignment?.wordStartTimeSeconds ?? []),
     effect: voice.effect ?? null,
   };
-  await ensureOffscreenDocument();
-  if (id !== latestId) return;
-  await send(playCommand(playback, 0));
+  cache.set(key, audio);
+  while (cache.size > CHUNK_CACHE_SIZE) cache.delete(cache.keys().next().value!);
+  return audio;
 }
 
-function playCommand(current: Playback, startAt: number): OffscreenCommand {
-  return { target: "offscreen", type: "play", id: current.id, audio: current.audio, startAt, rate: current.rate, effect: current.effect };
+/** Keyed by the catalogue voice (not only its Inworld id), because the effect is part of the voice. */
+function cacheKey(voice: VoiceEntry, lang: SupportedLanguage, text: string): string {
+  return `${voice.key}|${voice.inworldVoiceId}|${lang}|${text}`;
 }
 
 /** `words` covers every token of the input in order, so running lengths give each token's offset. */
@@ -156,45 +329,48 @@ function mapWordsToText(words: string[], starts: number[]): { wordChars: number[
   return { wordChars, wordTimes };
 }
 
-/** Character index reached at `time`: from word timestamps, else in proportion to the duration. */
-function charIndexAt(current: Playback, time: number): number {
-  if (current.wordTimes.length > 0) {
+/** Character index within a chunk at `time`: from word timestamps, else in proportion to the duration. */
+function charIndexAt(chunk: ChunkState, time: number, duration: number): number {
+  const audio = chunk.audio;
+  if (audio && audio.wordTimes.length > 0) {
     let index = 0;
-    for (let i = 0; i < current.wordTimes.length && current.wordTimes[i] <= time; i++) index = i;
-    return Math.min(current.wordChars[index], current.textLength);
+    for (let i = 0; i < audio.wordTimes.length && audio.wordTimes[i] <= time; i++) index = i;
+    return Math.min(audio.wordChars[index], chunk.text.length);
   }
-  return current.duration > 0 ? Math.floor((time / current.duration) * current.textLength) : 0;
+  return duration > 0 ? Math.floor((time / duration) * chunk.text.length) : 0;
 }
 
-/** Events from the offscreen document. Registered at the top level so they wake the worker. */
-chrome.runtime.onMessage.addListener((message: OffscreenEvent) => {
-  if (message?.target !== "service-worker" || message.source !== "offscreen") return;
-  const current = playback;
-  if (!current || message.id !== current.id) return;
-  switch (message.event) {
-    case "playing":
-      return current.events.onStart();
-    case "time":
-      current.lastTime = message.currentTime;
-      current.duration = message.duration;
-      return current.events.onProgress(charIndexAt(current, message.currentTime));
-    case "ended":
-      playback = null;
-      void closeOffscreenDocument();
-      return current.events.onEnd();
-    case "error":
-      return current.events.onError(message.message);
-  }
-});
+function playCommand(s: Session, index: number, audio: ChunkAudio, startAt: number): OffscreenCommand {
+  return { target: "offscreen", type: "play", id: audioId(s, index), audio: audio.audio, startAt, rate: s.rate, effect: audio.effect };
+}
 
-function stopPlayback(): void {
-  latestId++;
-  controller?.abort();
-  controller = null;
-  if (playback) {
-    playback = null;
-    void send({ target: "offscreen", type: "stop" }).then(() => closeOffscreenDocument());
-  }
+/** Offscreen audio ids encode the session and the chunk, so events from an old read are ignored. */
+function audioId(s: Session, index: number): number {
+  return s.id * 10_000 + index;
+}
+
+function indexOf(s: Session, id: number): number | null {
+  const index = id - s.id * 10_000;
+  return index >= 0 && index < s.chunks.length ? index : null;
+}
+
+function inFlight(s: Session): number {
+  return s.chunks.filter((chunk) => chunk.controller !== null).length;
+}
+
+function resetChunk(chunk: ChunkState): void {
+  chunk.controller?.abort();
+  chunk.controller = null;
+  chunk.audio = null;
+  chunk.token = 0;
+}
+
+function stopSession(): void {
+  const s = session;
+  session = null;
+  if (!s) return;
+  for (const chunk of s.chunks) chunk.controller?.abort();
+  void send({ target: "offscreen", type: "stop" }).then(() => closeOffscreenDocument());
 }
 
 async function send(command: OffscreenCommand): Promise<OffscreenReply | undefined> {

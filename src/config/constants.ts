@@ -22,3 +22,16 @@ export const PAUSE_METHOD: "native" | "restart" = "native";
 export const SPEEDS = [0.5, 0.75, 1, 1.5, 2] as const;
 export type Speed = (typeof SPEEDS)[number];
 export const DEFAULT_SPEED: Speed = 1;
+
+/**
+ * Inworld synthesis in sentence chunks: the first sentence is synthesized and played at once,
+ * the next chunk is synthesized while the current one plays. false = the whole text in one
+ * request (the earlier behaviour), as a one-line revert.
+ */
+export const CHUNKED_PLAYBACK = true;
+/** First chunk: one sentence, at most this many characters (fast first audio). */
+export const CHUNK_FIRST_MAX = 160;
+/** Later chunks: whole sentences packed up to this many characters. */
+export const CHUNK_LATER_MAX = 400;
+/** Synthesized chunks kept in memory (voice + language + text), so switching back is instant and free. */
+export const CHUNK_CACHE_SIZE = 30;

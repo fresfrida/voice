@@ -7,6 +7,9 @@ export type OffscreenEffect = "robot" | null;
 
 export type OffscreenCommand =
   | { target: "offscreen"; type: "play"; id: number; audio: string; startAt: number; rate: number; effect: OffscreenEffect }
+  /** Plays after the current audio ends, with no round trip (the next chunk). */
+  | { target: "offscreen"; type: "enqueue"; id: number; audio: string; effect: OffscreenEffect }
+  | { target: "offscreen"; type: "clearQueue" }
   | { target: "offscreen"; type: "setRate"; id: number; rate: number }
   | { target: "offscreen"; type: "pause"; id: number }
   | { target: "offscreen"; type: "resume"; id: number }

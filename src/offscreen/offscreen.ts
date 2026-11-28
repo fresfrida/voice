@@ -20,7 +20,10 @@ audio.addEventListener("playing", () => report({ event: "playing" }));
 audio.addEventListener("timeupdate", () =>
   report({ event: "time", currentTime: audio.currentTime, duration: Number.isFinite(audio.duration) ? audio.duration : 0 }),
 );
-audio.addEventListener("ended", () => report({ event: "ended" }));
+audio.addEventListener("ended", () => {
+  report({ event: "ended" });
+  playNextQueued();
+});
 audio.addEventListener("error", () => report({ event: "error", message: audio.error?.message || "audio could not play" }));
 
 /**
@@ -60,7 +63,30 @@ function applyEffect(effect: OffscreenEffect): void {
   }
 }
 
+/** The next chunk, played the moment the current one ends (no message round trip). */
+let queued: { id: number; audio: string; effect: OffscreenEffect } | null = null;
+let currentRate = 1;
+
+function start(id: number, base64: string, effect: OffscreenEffect, startAt: number): void {
+  currentId = id;
+  load(base64);
+  setRate(currentRate); // after load: a new src resets playbackRate to defaultPlaybackRate
+  applyEffect(effect);
+  if (startAt > 0) {
+    audio.addEventListener("loadedmetadata", () => { audio.currentTime = startAt; }, { once: true });
+  }
+  audio.play().catch((error: Error) => report({ event: "error", message: error.message }));
+}
+
+function playNextQueued(): void {
+  const next = queued;
+  queued = null;
+  if (next) start(next.id, next.audio, next.effect, 0);
+  else currentId = -1; // idle until the service worker sends the next chunk
+}
+
 function setRate(rate: number): void {
+  currentRate = rate;
   audio.defaultPlaybackRate = rate;
   audio.playbackRate = rate;
 }
@@ -84,19 +110,21 @@ function unload(): void {
 chrome.runtime.onMessage.addListener((message: OffscreenCommand, _sender, sendResponse: (reply: OffscreenReply) => void) => {
   if (message?.target !== "offscreen") return;
   switch (message.type) {
-    case "play": {
-      currentId = message.id;
-      load(message.audio);
-      setRate(message.rate); // after load: a new src resets playbackRate to defaultPlaybackRate
-      applyEffect(message.effect);
-      const startAt = message.startAt;
-      if (startAt > 0) {
-        audio.addEventListener("loadedmetadata", () => { audio.currentTime = startAt; }, { once: true });
-      }
-      audio.play().catch((error: Error) => report({ event: "error", message: error.message }));
+    case "play":
+      queued = null;
+      currentRate = message.rate;
+      start(message.id, message.audio, message.effect, message.startAt);
       sendResponse({ ok: true });
       return;
-    }
+    case "enqueue":
+      if (currentId === -1) start(message.id, message.audio, message.effect, 0); // idle: play now
+      else queued = { id: message.id, audio: message.audio, effect: message.effect };
+      sendResponse({ ok: true });
+      return;
+    case "clearQueue":
+      queued = null;
+      sendResponse({ ok: true });
+      return;
     case "setRate":
       if (message.id === currentId) setRate(message.rate);
       sendResponse({ ok: message.id === currentId });
@@ -114,6 +142,7 @@ chrome.runtime.onMessage.addListener((message: OffscreenCommand, _sender, sendRe
       sendResponse({ ok: true });
       return;
     case "stop":
+      queued = null;
       unload();
       sendResponse({ ok: true });
       return;
