@@ -1,5 +1,5 @@
 // Dev only: run the built extraction (dist/extraction/inject.js) in the installed Chrome, headless,
-// with a throwaway profile, then run the real language detection on the result. No ElevenLabs.
+// with a throwaway profile, then run the real language detection on the result. No TTS call.
 // Usage: npm run build && node scripts/try-extract.mjs <url>
 import { build } from "esbuild";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";

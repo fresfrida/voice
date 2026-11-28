@@ -35,7 +35,7 @@ export const ERROR_REASONS = {
 
 export const PROVIDER_LABELS = {
   browser: "Chrome voice (dev)",
-  elevenlabs: "ElevenLabs",
+  inworld: "Inworld",
 } as const;
 
 /** Popup player copy. */

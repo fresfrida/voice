@@ -1,4 +1,4 @@
-// Bundles the extension into dist/. Reads ELEVENLABS_API_KEY from .env.local (never printed).
+// Bundles the extension into dist/. Reads INWORLD_API_KEY from .env.local (never printed).
 import { build } from "esbuild";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 
@@ -7,14 +7,14 @@ const ENV_FILE = ".env.local";
 function readApiKey() {
   if (!existsSync(ENV_FILE)) return "";
   for (const line of readFileSync(ENV_FILE, "utf8").split(/\r?\n/)) {
-    const match = line.match(/^\s*ELEVENLABS_API_KEY\s*=\s*(.*)\s*$/);
+    const match = line.match(/^\s*INWORLD_API_KEY\s*=\s*(.*)\s*$/);
     if (match) return match[1].replace(/^["']|["']$/g, "");
   }
   return "";
 }
 
 const apiKey = readApiKey();
-if (!apiKey) console.warn("warning: ELEVENLABS_API_KEY not set in .env.local; ElevenLabs will not work.");
+if (!apiKey) console.warn("warning: INWORLD_API_KEY not set in .env.local; the Inworld voice will not work.");
 
 rmSync("dist", { recursive: true, force: true });
 mkdirSync("dist", { recursive: true });
@@ -25,7 +25,7 @@ await build({
   bundle: true,
   format: "esm",
   target: "chrome120",
-  define: { __ELEVENLABS_API_KEY__: JSON.stringify(apiKey) },
+  define: { __INWORLD_API_KEY__: JSON.stringify(apiKey) },
   logLevel: "warning",
 });
 
