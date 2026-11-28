@@ -47,10 +47,10 @@ export const VOICES: VoiceEntry[] = [
     browser: { pitch: 1.3, rate: 1.05 },
   },
   {
-    key: "reporter-f",
-    label: "Reporter F",
+    key: "podcaster-f",
+    label: "Podcaster F",
     group: "natural",
-    designPrompt: "A clear, confident female news reporter in her thirties: crisp diction, neutral accent, steady broadcast pace, warm but professional.",
+    designPrompt: "A warm, engaging female podcast host in her thirties: conversational and natural, friendly, clear diction, relaxed and easy to listen to.",
     inworldVoiceId: "",
     browser: { pitch: 1, rate: 1 },
   },
@@ -63,10 +63,10 @@ export const VOICES: VoiceEntry[] = [
     browser: { pitch: 1.05, rate: 0.85 },
   },
   {
-    key: "reporter-m",
-    label: "Reporter M",
+    key: "podcaster-m",
+    label: "Podcaster M",
     group: "natural",
-    designPrompt: "A clear, confident male news reporter in his forties: authoritative, crisp diction, neutral accent, steady broadcast pace.",
+    designPrompt: "A warm, engaging male podcast host in his thirties: conversational and natural, friendly, clear diction, relaxed and easy to listen to.",
     inworldVoiceId: "",
     browser: { pitch: 0.85, rate: 1 },
   },
@@ -80,7 +80,7 @@ export const VOICES: VoiceEntry[] = [
   },
 ];
 
-export const DEFAULT_VOICE_KEY = "reporter-f";
+export const DEFAULT_VOICE_KEY = "podcaster-f";
 
 /** The voice for a stored key; an unknown or missing key falls back to the default. */
 export function voiceByKey(key: string | undefined): VoiceEntry {

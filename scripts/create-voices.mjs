@@ -20,7 +20,7 @@ mkdirSync(outDir, { recursive: true });
 
 const PREVIEW_TEXT = {
   fun: "Oh boy, oh boy! Today's news is here, and you will not believe what happened in the park this morning. Flowers everywhere, and everybody came out to play!",
-  natural: "Good evening. Here is today's news. The city park is full of flowers this week, and many families came out to enjoy a walk in the warm afternoon sun.",
+  natural: "Hi everyone, welcome back. Today I want to tell you about the city park, which is full of flowers this week. So many families came out to enjoy a walk in the warm afternoon sun.",
 };
 const CHECK_TEXT = "今天的新闻：城市的公园里开满了花，很多人来散步。";
 
@@ -100,7 +100,7 @@ for (const voice of await loadVoices()) {
 }
 
 const voices = await loadVoices();
-const reporter = voices.find((voice) => voice.key === "reporter-f");
+const reporter = voices.find((voice) => voice.key === "podcaster-f");
 const check = await call("/tts/v1/voice", {
   text: CHECK_TEXT,
   voiceId: reporter.inworldVoiceId,

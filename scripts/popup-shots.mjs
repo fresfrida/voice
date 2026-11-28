@@ -22,7 +22,7 @@ const base = {
   language: "zh",
   languageChosenBy: "detected",
   progress: 0,
-  voiceKey: "reporter-f",
+  voiceKey: "podcaster-f",
 };
 const STATES = {
   ready: { ...base, status: "idle", language: null },
