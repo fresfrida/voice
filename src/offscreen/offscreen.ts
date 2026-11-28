@@ -1,8 +1,11 @@
 // Offscreen document (reason AUDIO_PLAYBACK): plays the MP3 the service worker sends.
 // It only has chrome.runtime, so everything arrives by message; it never reads storage.
-import type { OffscreenCommand, OffscreenEvent, OffscreenEventBody, OffscreenReply } from "../shared/offscreen-messages";
+import type { OffscreenCommand, OffscreenEffect, OffscreenEvent, OffscreenEventBody, OffscreenReply } from "../shared/offscreen-messages";
+import { connectRobotEffect } from "./robot-effect";
 
 const audio = new Audio();
+// Speed changes keep the voice's pitch.
+audio.preservesPitch = true;
 let currentId = -1;
 let objectUrl: string | null = null;
 
@@ -19,6 +22,48 @@ audio.addEventListener("timeupdate", () =>
 );
 audio.addEventListener("ended", () => report({ event: "ended" }));
 audio.addEventListener("error", () => report({ event: "error", message: audio.error?.message || "audio could not play" }));
+
+/**
+ * Web Audio routing for effects. A media element can be attached to Web Audio only once, so the
+ * graph is created on the first effect and kept; afterwards every voice goes through it (dry
+ * voices straight to the speakers). If Web Audio fails before attaching, playback stays dry.
+ */
+let graph: { ctx: AudioContext; source: MediaElementAudioSourceNode } | null = null;
+let disconnectEffect: (() => void) | null = null;
+
+function applyEffect(effect: OffscreenEffect): void {
+  if (!effect && !graph) return; // never attached: the element plays directly
+  try {
+    if (!graph) {
+      const ctx = new AudioContext();
+      graph = { ctx, source: ctx.createMediaElementSource(audio) };
+    }
+    void graph.ctx.resume();
+    disconnectEffect?.();
+    disconnectEffect = null;
+    graph.source.disconnect();
+    if (effect === "robot") {
+      disconnectEffect = connectRobotEffect(graph.ctx, graph.source, graph.ctx.destination);
+    } else {
+      graph.source.connect(graph.ctx.destination);
+    }
+  } catch (error) {
+    console.error("Voice: effect failed, playing dry", error);
+    if (graph) {
+      try {
+        graph.source.disconnect();
+        graph.source.connect(graph.ctx.destination);
+      } catch {
+        // Nothing more to do; the error is logged.
+      }
+    }
+  }
+}
+
+function setRate(rate: number): void {
+  audio.defaultPlaybackRate = rate;
+  audio.playbackRate = rate;
+}
 
 function load(base64: string): void {
   if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -42,6 +87,8 @@ chrome.runtime.onMessage.addListener((message: OffscreenCommand, _sender, sendRe
     case "play": {
       currentId = message.id;
       load(message.audio);
+      setRate(message.rate); // after load: a new src resets playbackRate to defaultPlaybackRate
+      applyEffect(message.effect);
       const startAt = message.startAt;
       if (startAt > 0) {
         audio.addEventListener("loadedmetadata", () => { audio.currentTime = startAt; }, { once: true });
@@ -50,6 +97,10 @@ chrome.runtime.onMessage.addListener((message: OffscreenCommand, _sender, sendRe
       sendResponse({ ok: true });
       return;
     }
+    case "setRate":
+      if (message.id === currentId) setRate(message.rate);
+      sendResponse({ ok: message.id === currentId });
+      return;
     case "pause":
       if (message.id === currentId) audio.pause();
       sendResponse({ ok: message.id === currentId, currentTime: audio.currentTime });

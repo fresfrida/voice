@@ -1,6 +1,7 @@
 // Inworld text-to-speech. The only file that knows Inworld. One request returns the whole MP3
 // (base64 `audioContent`) and word timestamps; an offscreen document plays it.
 import {
+  type Speed,
   INWORLD_AUDIO_ENCODING,
   INWORLD_BIT_RATE,
   INWORLD_MODEL_ID,
@@ -8,7 +9,7 @@ import {
 } from "../config/constants";
 import { LANGUAGES, type SupportedLanguage } from "../config/languages";
 import type { VoiceEntry } from "../config/voices";
-import type { OffscreenCommand, OffscreenEvent, OffscreenReply } from "../shared/offscreen-messages";
+import type { OffscreenCommand, OffscreenEffect, OffscreenEvent, OffscreenReply } from "../shared/offscreen-messages";
 import type { SpeakEvents, VoiceProvider } from "./provider";
 
 const OFFSCREEN_PATH = "offscreen/offscreen.html";
@@ -31,6 +32,9 @@ interface Playback {
   events: SpeakEvents;
   lastTime: number;
   duration: number;
+  /** Playback rate (the player's speed) and effect, re-sent if the document is recreated. */
+  rate: Speed;
+  effect: OffscreenEffect;
 }
 
 let playback: Playback | null = null;
@@ -38,13 +42,24 @@ let playback: Playback | null = null;
 let latestId = 0;
 let controller: AbortController | null = null;
 let creatingDocument: Promise<void> | null = null;
+/** Latest speed, so a change during synthesis applies when playback starts. */
+let pendingRate: Speed | null = null;
 
 export const inworldProvider: VoiceProvider = {
-  speak(text, lang, voice, events) {
+  speak(text, lang, voice, speed, events) {
     stopPlayback();
     const id = ++latestId;
+    pendingRate = speed;
     controller = new AbortController();
     void synthesizeAndPlay(id, text, lang, voice, events, controller.signal);
+  },
+  setSpeed(speed) {
+    pendingRate = speed;
+    const current = playback;
+    if (!current) return controller !== null; // synthesizing: applied when playback starts
+    current.rate = speed;
+    void send({ target: "offscreen", type: "setRate", id: current.id, rate: speed });
+    return true;
   },
   pause() {
     const current = playback;
@@ -59,7 +74,7 @@ export const inworldProvider: VoiceProvider = {
     await ensureOffscreenDocument();
     const reply = await send({ target: "offscreen", type: "resume", id: current.id });
     // Chrome closes a silent offscreen document after 30 s: load the audio again and seek.
-    if (!reply?.ok) await send({ target: "offscreen", type: "play", id: current.id, audio: current.audio, startAt: current.lastTime });
+    if (!reply?.ok) await send(playCommand(current, current.lastTime));
     return true;
   },
   stop() {
@@ -105,10 +120,25 @@ async function synthesizeAndPlay(
 
   const alignment = json.timestampInfo?.wordAlignment;
   const { wordChars, wordTimes } = mapWordsToText(alignment?.words ?? [], alignment?.wordStartTimeSeconds ?? []);
-  playback = { id, audio: json.audioContent, textLength: text.length, wordChars, wordTimes, events, lastTime: 0, duration: 0 };
+  playback = {
+    id,
+    audio: json.audioContent,
+    textLength: text.length,
+    wordChars,
+    wordTimes,
+    events,
+    lastTime: 0,
+    duration: 0,
+    rate: pendingRate ?? 1,
+    effect: voice.effect ?? null,
+  };
   await ensureOffscreenDocument();
   if (id !== latestId) return;
-  await send({ target: "offscreen", type: "play", id, audio: json.audioContent, startAt: 0 });
+  await send(playCommand(playback, 0));
+}
+
+function playCommand(current: Playback, startAt: number): OffscreenCommand {
+  return { target: "offscreen", type: "play", id: current.id, audio: current.audio, startAt, rate: current.rate, effect: current.effect };
 }
 
 /** `words` covers every token of the input in order, so running lengths give each token's offset. */

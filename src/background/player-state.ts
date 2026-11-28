@@ -3,6 +3,7 @@
 import { getSettings } from "../shared/settings";
 import type { PlayerState, PlayerUpdate } from "../shared/types";
 import type { SupportedLanguage } from "../config/languages";
+import { DEFAULT_SPEED } from "../config/constants";
 import { DEFAULT_VOICE_KEY } from "../config/voices";
 import { globalLook, iconStateFor, setIconState } from "./icon-state";
 
@@ -27,6 +28,7 @@ export const EMPTY_STATE: PlayerState = {
   languageChosenBy: "detected",
   progress: 0,
   voiceKey: DEFAULT_VOICE_KEY,
+  speed: DEFAULT_SPEED,
 };
 
 let state: PlayerState = EMPTY_STATE;

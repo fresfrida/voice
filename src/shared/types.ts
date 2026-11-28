@@ -1,4 +1,5 @@
 import type { SupportedLanguage } from "../config/languages";
+import { DEFAULT_SPEED, type Speed } from "../config/constants";
 import { DEFAULT_VOICE_KEY } from "../config/voices";
 
 export interface StoredSettings {
@@ -6,12 +7,15 @@ export interface StoredSettings {
   languageBySite: Record<string, SupportedLanguage>;
   /** Key of the chosen voice in src/config/voices.ts (applies to every language). */
   voiceId: string;
+  /** Playback speed for every voice and page. */
+  speed: Speed;
 }
 
 export const DEFAULT_SETTINGS: StoredSettings = {
   masterEnabled: true,
   languageBySite: {},
   voiceId: DEFAULT_VOICE_KEY,
+  speed: DEFAULT_SPEED,
 };
 
 /** What extraction returns from the tab. `text` is already capped at MAX_CHARS. */
@@ -52,6 +56,8 @@ export interface PlayerState {
   progress: number | null;
   /** The chosen voice's key (src/config/voices.ts); filled in from settings for the popup. */
   voiceKey: string;
+  /** The chosen speed; filled in from settings for the popup. */
+  speed: Speed;
   error?: PlayerError;
 }
 
@@ -63,7 +69,8 @@ export type PlayerCommand =
   | { type: "stop"; tabId: number }
   | { type: "setLanguage"; tabId: number; language: SupportedLanguage | "auto" }
   | { type: "setMaster"; tabId: number; enabled: boolean }
-  | { type: "setVoice"; tabId: number; voiceKey: string };
+  | { type: "setVoice"; tabId: number; voiceKey: string }
+  | { type: "setSpeed"; tabId: number; speed: Speed };
 
 /** Service worker → popup. */
 export interface PlayerUpdate {

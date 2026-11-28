@@ -17,3 +17,8 @@ export const MAX_CHARS = 1500;
  * "restart" is also used automatically when the service worker restarted while paused.
  */
 export const PAUSE_METHOD: "native" | "restart" = "native";
+
+/** Playback speeds offered in the player (Owner's list). Inworld plays them via playbackRate. */
+export const SPEEDS = [0.5, 0.75, 1, 1.5, 2] as const;
+export type Speed = (typeof SPEEDS)[number];
+export const DEFAULT_SPEED: Speed = 1;

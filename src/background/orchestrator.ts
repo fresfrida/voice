@@ -6,7 +6,7 @@ import type { SupportedLanguage } from "../config/languages";
 import { detectLanguage } from "../language/detect";
 import { getSettings, updateSettings } from "../shared/settings";
 import type { ExtractedPage, PlayerCommand, PlayerError, PlayerState } from "../shared/types";
-import { VOICE_PROVIDER } from "../config/constants";
+import { VOICE_PROVIDER, type Speed } from "../config/constants";
 import { voiceByKey } from "../config/voices";
 import { browserProvider } from "../voice/browser";
 import { inworldProvider } from "../voice/inworld";
@@ -52,6 +52,8 @@ export async function handleCommand(command: PlayerCommand): Promise<void> {
       return setMaster(command.enabled);
     case "setVoice":
       return setVoice(command.tabId, command.voiceKey);
+    case "setSpeed":
+      return setSpeed(command.tabId, command.speed);
   }
 }
 
@@ -106,13 +108,14 @@ async function startRead(tabId: number): Promise<void> {
 async function speakFrom(context: ReadingContext): Promise<void> {
   const gen = ++generation;
   setReading(context);
-  const chosenVoice = voiceByKey((await getSettings()).voiceId);
+  const settings = await getSettings();
+  const chosenVoice = voiceByKey(settings.voiceId);
   if (gen !== generation) return; // stopped meanwhile
   utteranceAlive = true;
   const current = () => gen === generation;
   const whole = context.text.length;
 
-  voice.speak(context.text.slice(context.offset), context.language, chosenVoice, {
+  voice.speak(context.text.slice(context.offset), context.language, chosenVoice, settings.speed, {
     onStart: () => {
       if (current()) void commit({ ...getState(), status: "playing", error: undefined });
     },
@@ -167,6 +170,19 @@ async function speakFromCurrentSentence(change: { language?: SupportedLanguage }
   await silence();
   const from = sentenceStart(reading.text, reading.charIndex);
   await speakFrom({ ...reading, ...change, offset: from, charIndex: from });
+}
+
+/**
+ * Saves the speed for every page. Inworld changes it instantly with no new request; the Chrome
+ * voice can't change mid-utterance, so it continues from the current sentence at the new speed.
+ */
+async function setSpeed(tabId: number, speed: Speed): Promise<void> {
+  await updateSettings({ speed });
+  const state = getState();
+  if (state.tabId !== tabId || !utteranceAlive) return; // applies on the next Play
+  if (voice.setSpeed(speed)) return;
+  if (state.status === "playing") return speakFromCurrentSentence({});
+  if (state.status === "paused") await silence(); // Play then speaks from the sentence at the new speed
 }
 
 /** Saves the voice for every language; a read in progress continues from its sentence in it. */
@@ -237,7 +253,7 @@ async function viewFor(tabId: number): Promise<PlayerState> {
   const settings = await getSettings();
   const state = getState();
   const base = state.tabId === tabId && state.status !== "idle" ? state : await idleStateFor(tabId);
-  const view = { ...base, voiceKey: voiceByKey(settings.voiceId).key };
+  const view = { ...base, voiceKey: voiceByKey(settings.voiceId).key, speed: settings.speed };
   if (!settings.masterEnabled) return { ...view, status: "off", progress: 0, error: undefined };
   return view;
 }

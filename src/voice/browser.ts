@@ -3,11 +3,12 @@ import { LANGUAGES } from "../config/languages";
 import type { VoiceProvider } from "./provider";
 
 export const browserProvider: VoiceProvider = {
-  speak(text, lang, voice, events) {
+  speak(text, lang, voice, speed, events) {
     chrome.tts.speak(text, {
       lang: LANGUAGES[lang].ttsLang,
       pitch: voice.browser.pitch,
-      rate: voice.browser.rate,
+      // chrome.tts accepts 0.1 to 10.
+      rate: Math.min(10, Math.max(0.1, voice.browser.rate * speed)),
       onEvent: (event) => {
         switch (event.type) {
           case "start":
@@ -27,6 +28,9 @@ export const browserProvider: VoiceProvider = {
       const err = chrome.runtime.lastError;
       if (err) events.onError(err.message ?? "speech failed");
     });
+  },
+  setSpeed() {
+    return false; // chrome.tts can't change rate mid-utterance
   },
   pause() {
     chrome.tts.pause();
