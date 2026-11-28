@@ -70,6 +70,8 @@ const SAMPLES = 3;
 const PREVIEW_BY_KEY = {
   robot: "Greetings. System report. The city park contains flowers. Many humans are walking. End of report. Processing complete.",
   scary: "Listen closely. The park is quiet tonight. The flowers do not move. And something is waiting, there, in the dark.",
+  "sweet-f": "Hey you. I was just thinking about you. The park is full of flowers today, and I wish you were here to walk with me in the sun.",
+  "sweet-m": "Hey you. I was just thinking about you. The park is full of flowers today, and I wish you were here to walk with me in the sun.",
   rapper: "Yo, check it, today's news is fresh, the park's in bloom and the city's blessed, families rolling out with the sun on the street, flowers on the corner, now that's the beat.",
 };
 

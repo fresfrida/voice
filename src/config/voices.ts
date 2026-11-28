@@ -67,12 +67,13 @@ export const VOICES: VoiceEntry[] = [
     browser: { pitch: 1, rate: 1 },
   },
   {
-    key: "gentle-f",
-    label: "Gentle F",
+    key: "sweet-f",
+    label: "Girlfriend",
     group: "natural",
-    designPrompt: "A gentle, warm, older female voice like a caring mother or grandmother: soft, slow, soothing and kind.",
-    inworldVoiceId: "nifty-flute-1911__design-voice-d0e49001",
-    browser: { pitch: 1.05, rate: 0.85 },
+    designPrompt: "An original, warm, affectionate young woman in her twenties talking softly to someone she cares about: sweet and tender, a smile in her voice, gentle and caring, relaxed pace. Not an imitation of any existing character or person.",
+    inworldVoiceId: "",
+    inworldCandidates: [],
+    browser: { pitch: 1.15, rate: 0.95 },
   },
   {
     key: "podcaster-m",
@@ -83,19 +84,20 @@ export const VOICES: VoiceEntry[] = [
     browser: { pitch: 0.85, rate: 1 },
   },
   {
-    key: "gentle-m",
-    label: "Gentle M",
+    key: "sweet-m",
+    label: "Boyfriend",
     group: "natural",
-    designPrompt: "A gentle, warm, older male voice like a caring father or grandfather: deep, calm, slow and reassuring.",
-    inworldVoiceId: "nifty-flute-1911__design-voice-a9ea9740",
-    browser: { pitch: 0.8, rate: 0.85 },
+    designPrompt: "An original, warm, affectionate young man in his twenties talking softly to someone he cares about: sweet and tender, a smile in his voice, gentle and reassuring, relaxed pace. Not an imitation of any existing character or person.",
+    inworldVoiceId: "",
+    inworldCandidates: [],
+    browser: { pitch: 0.9, rate: 0.95 },
   },
 ];
 
 export const DEFAULT_VOICE_KEY = "podcaster-f";
 
 /** Keys of voices that were replaced, mapped to their replacement. */
-const RENAMED_VOICES: Record<string, string> = { "bouncy-toon": "kids" };
+const RENAMED_VOICES: Record<string, string> = { "bouncy-toon": "kids", "gentle-f": "sweet-f", "gentle-m": "sweet-m" };
 
 /** The voice for a stored key; a replaced key maps to its successor, anything unknown to the default. */
 export function voiceByKey(key: string | undefined): VoiceEntry {
