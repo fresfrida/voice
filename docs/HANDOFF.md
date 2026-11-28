@@ -20,8 +20,8 @@ Brief 03 (2026-11-28): clicking the icon opens a popup player, stopped. Play ext
 a person sees on the page, detects zh/id/en (or uses the site's Language choice) and reads it
 with the free `chrome.tts` voice; Pause/resume, Stop, progress, Language and the master switch
 are in the player; Alt/Option+Shift+V plays or pauses. One `PlayerState` lives in the service
-worker (saved in `storage.session`, pushed to the popup over a port). No right-click menu. No
-ElevenLabs yet. Brief 04: tables and footnote markers are skipped, the player's status text
+worker (saved in `storage.session`, pushed to the popup over a port). No right-click menu.
+Brief 04: tables and footnote markers are skipped, the player's status text
 sits on one fixed line, and the Indonesian demo page is pinned in plan/hackathon.md. Brief 05:
 Tamil and Malay added (Singapore's four official languages plus Indonesian), with Malay told
 apart from Indonesian; Tamil and Malay demo pages pinned. Brief 06 (in progress): ElevenLabs
@@ -39,7 +39,7 @@ Audio is heard by the Owner, not the Coder.
   `ELEVENLABS_API_KEY` from `.env.local` (prints one warning if it is missing; never the key).
 - Load unpacked: Chrome > `chrome://extensions` > turn on Developer mode > Load unpacked > pick
   the repo's `dist/` folder. After each rebuild, press the reload arrow on the Voice card.
-- Extraction check in real Chrome (dev only, no ElevenLabs): `npm run build && node
+- Extraction check in real Chrome (dev only, no TTS call): `npm run build && node
   scripts/try-extract.mjs <url>` opens the URL in the installed Chrome, headless, with a
   throwaway profile (never the Owner's), runs the built `dist/extraction/inject.js` and the real
   `detectLanguage`, and prints title, lang attribute, method, detected language, length, first

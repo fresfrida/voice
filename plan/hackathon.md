@@ -58,7 +58,7 @@ translating typing, sites beyond the 1 to 2 proven ones, backend or proxy, login
 | 19:20 | Scope check (50%). Re-cut if the Chinese page is not reading | |
 | 19:20 to 19:50 | Popup player (play, pause, stop, progress, language, master switch) and visible-text extraction | 03 |
 | 19:50 to 20:10 | Indonesian page | 04 |
-| 20:10 to 20:35 | ElevenLabs on: voice list, offscreen playback; first test at 300 characters, then 1,500 for the demo | 05 |
+| 20:10 to 20:35 | Tamil and Malay (05); Inworld voices, offscreen playback, voice picker (06) | 05, 06 |
 | 20:35 to 21:00 | Freeze: fixes only, HANDOFF and README, push, Blocker check, rehearse at 20:45, PR into main | |
 
 Check-ins every 30 minutes. Checks: typecheck + build, then the real check: load unpacked and
