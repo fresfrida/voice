@@ -71,8 +71,8 @@ export const VOICES: VoiceEntry[] = [
     label: "Girlfriend",
     group: "natural",
     designPrompt: "An original, warm, affectionate young woman in her twenties talking softly to someone she cares about: sweet and tender, a smile in her voice, gentle and caring, relaxed pace. Not an imitation of any existing character or person.",
-    inworldVoiceId: "",
-    inworldCandidates: [],
+    inworldVoiceId: "nifty-flute-1911__design-voice-08f42d34",
+    inworldCandidates: ["nifty-flute-1911__design-voice-08f42d34","nifty-flute-1911__design-voice-023daff7","nifty-flute-1911__design-voice-77e2f2ec"],
     browser: { pitch: 1.15, rate: 0.95 },
   },
   {
@@ -88,8 +88,8 @@ export const VOICES: VoiceEntry[] = [
     label: "Boyfriend",
     group: "natural",
     designPrompt: "An original, warm, affectionate young man in his twenties talking softly to someone he cares about: sweet and tender, a smile in his voice, gentle and reassuring, relaxed pace. Not an imitation of any existing character or person.",
-    inworldVoiceId: "",
-    inworldCandidates: [],
+    inworldVoiceId: "nifty-flute-1911__design-voice-e0c95bb2",
+    inworldCandidates: ["nifty-flute-1911__design-voice-e0c95bb2","nifty-flute-1911__design-voice-3a900667","nifty-flute-1911__design-voice-f6ff23bf"],
     browser: { pitch: 0.9, rate: 0.95 },
   },
 ];
