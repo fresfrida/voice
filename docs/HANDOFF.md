@@ -15,10 +15,11 @@ development, ElevenLabs TTS + offscreen playback at the end).
 
 ## Status
 
-Brief 01b (2026-11-28): scaffold builds and type-checks. Toolbar icon, "Voice on" master switch
-(right-click menu, stored in `chrome.storage.local`, badge "OFF" when unticked), and a fixed
-Mandarin test line spoken with `chrome.tts` on icon click. No extraction, language detection or
-ElevenLabs yet. Loading in Chrome and hearing audio is done by the Owner (see the 01b report).
+Brief 02 (2026-11-28): clicking the icon extracts the page's main text (Readability, injected
+with `chrome.scripting`), detects zh/id/en (or the site's saved choice), and reads it with the
+free `chrome.tts` voice. A second click stops it; unticking "Voice on", navigating or closing the
+tab stops it too. Badge: "…" working, "中文"/"ID"/"EN" speaking, "?" unsupported, red "!" with a
+reason. No Read as / Voice menus and no ElevenLabs yet. Audio is heard by the Owner, not the Coder.
 
 ## Commands
 
@@ -28,6 +29,10 @@ ElevenLabs yet. Loading in Chrome and hearing audio is done by the Owner (see th
   `ELEVENLABS_API_KEY` from `.env.local` (prints one warning if it is missing; never the key).
 - Load unpacked: Chrome > `chrome://extensions` > turn on Developer mode > Load unpacked > pick
   the repo's `dist/` folder. After each rebuild, press the reload arrow on the Voice card.
+- Offline extraction check (dev only, no Chrome, no ElevenLabs):
+  `node scripts/try-extract.mjs <url>` runs the real `extractMainText` and `detectLanguage` in
+  jsdom and prints title, lang attribute, detected language, length, first 300 and last 120
+  characters. jsdom has no layout, so the body fallback uses `textContent` there.
 - Icon: `src/icons/icon.svg` is the source; the PNGs are drawn from the same geometry with
   ImageMagick (`magick`, dev-time only) and committed.
 

@@ -66,7 +66,7 @@ claim ElevenLabs in the tooltip or pitch for that run.
 
 ## Demo pages (pick exact articles at 18:00, news rolls)
 
-- Chinese: one article on BBC News 中文 (simplified), bbc.com/zhongwen/simp. TENTATIVE
+- Chinese: https://www.bbc.com/zhongwen/articles/c38x04eppnpdo/simp (BBC News 中文, 19 Nov 2026, extraction checked with `scripts/try-extract.mjs`)
 - Indonesian: one article on Kompas.com. TENTATIVE
 
 ## Budget
