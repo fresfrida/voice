@@ -29,7 +29,9 @@ removed; Inworld provider with offscreen playback (pause/resume, resume after th
 closes, restart from the sentence after a worker restart, voice and language changes mid-read);
 voice picker with 8 voices (`src/config/voices.ts`), all designed and published in the Owner's
 Inworld workspace (ids in `voices.ts`, previews in the advisor folder). `VOICE_PROVIDER` is
-`"inworld"`; set it to `"browser"` to build and test for free.
+`"inworld"`; set it to `"browser"` to build and test for free. Brief 07: Bouncy and Robot
+redesigned, Scary and Rapper replace Grumpy and Pup (3 samples each, sample 1 in use), Robot
+plays through a machine effect, and a speed control (0.5×–2×) sits under the transport.
 Audio is heard by the Owner, not the Coder.
 
 ## Commands
@@ -54,6 +56,8 @@ Audio is heard by the Owner, not the Coder.
   `node scripts/create-voices.mjs <preview-folder>` designs each voice from its `designPrompt`,
   publishes the first preview, writes the id into `src/config/voices.ts`, saves each preview MP3,
   then runs one zh-CN synthesize check (`check-zh.mp3`). Idempotent; waits 31 s between designs.
+- Robot effect listening check: `node scripts/robot-effect-check.mjs <robot.wav> <out.wav> 10`
+  renders a sample through the real effect offline in headless Chrome (throwaway profile).
 - Switch the voice: `VOICE_PROVIDER` in `src/config/constants.ts` (`"browser"` free,
   `"inworld"` paid), then `npm run build` and ↻ on the extension card.
 - Icon: `src/icons/icon.svg` is the source; the PNGs are drawn from the same geometry with

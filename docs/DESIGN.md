@@ -56,16 +56,25 @@ popup surface: text `#1C1B19`, surface `#FFFFFF`, sunken `#F2F0EC`, border `#D8D
 "PingFang SC", "Noto Sans SC". Tap targets ≥ 44 px, visible focus ring, labelled select and
 switch, inline SVG icons (no emoji, no icon font), reduced motion respected.
 
-## Voice picker (brief 06, TENTATIVE copy)
+## Speed (brief 07)
 
-Below Language: "Voice", then two labelled rows, "Fun" (Bouncy, Grumpy, Robot, Pup) and
+Directly under Play/Pause and Stop, with the transport (as in podcast players): a segmented
+control across the popup width, "0.5×  0.75×  1×  1.5×  2×", single-select (one radiogroup,
+arrow keys, roving tab stop), selected segment filled ink, each segment at least 44 px tall.
+Remembered for every page. Disabled when Voice is off. With Inworld the change is instant.
+
+## Voice picker (brief 06–07, TENTATIVE copy)
+
+Below Language: "Voice", then two labelled rows, "Fun" (Bouncy, Scary, Robot, Rapper; brief 07
+replaced Grumpy and Pup) and
 "Natural" (Podcaster F, Gentle F, Podcaster M, Gentle M; the Owner renamed the reporters to podcasters). Four chips per row in an equal grid,
-each at least 44 px tall, 12 px text; the selected chip is filled ink with white text, the
+each at least 44 px tall, 12 px text on one line (2 px side padding, -0.01em letter spacing); the selected chip is filled ink with white text, the
 others outlined. One radiogroup: arrow keys move and select, roving tab stop. One tap saves the
 voice for every language; while reading it continues from the current sentence in the new
 voice. Disabled when Voice is off. Footer: "read aloud by Inworld · <voice label>", or "read
 aloud by Chrome voice (dev)" while the free voice is active (its pitch/rate presets only
-approximate each voice).
+approximate each voice). Robot also plays through a machine effect (ring modulation) with the
+Inworld voice.
 
 ## Icon and badge
 

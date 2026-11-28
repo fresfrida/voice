@@ -16,7 +16,8 @@ or tired.
 1. Open the BBC 中文 article. Click the Voice icon: the player opens, stopped. Press Play: badge
    "中文", the article is read in Mandarin by an Inworld voice; the footer says "read aloud by
    Inworld · Podcaster F".
-2. Tap Robot (Fun row) while it reads: it continues from the current sentence in Robot.
+2. Tap Robot (Fun row) while it reads: it continues from the current sentence in Robot, with
+   the machine effect. Tap 2× then 0.5×: the speed changes instantly. Try Scary or Rapper.
 3. Pause, then Play: it picks up where it paused.
 4. Switch Voice Off: silent at once, badge "OFF", no further API calls.
 5. Bonus: the Tamil, Malay or Indonesian page, same Play, that language's audio.

@@ -86,6 +86,22 @@ tab (language while playing or paused, "…", "!", "?", or the global look; OFF 
 switch is off), and push the state to every open popup. A generation counter makes late events
 from a stopped or replaced utterance change nothing.
 
+**Speed** (brief 07): `StoredSettings.speed` (0.5, 0.75, 1, 1.5, 2; `SPEEDS` in
+`constants.ts`), remembered for every page. Inworld: the offscreen `<audio>` element's
+`playbackRate` with `preservesPitch = true`, set on `play` and changed live by `setRate`, so a
+change is instant and costs no new request (Inworld's own `speakingRate` only covers 0.5–1.5).
+Progress uses media time, so it stays right at any speed. Chrome voice: `rate` = speed × the
+voice preset's rate; a change while playing continues from the current sentence (chrome.tts
+can't change rate mid-utterance).
+
+**Robot effect** (brief 07): voices with `effect: "robot"` in `voices.ts` are played through Web
+Audio in the offscreen document: `MediaElementAudioSourceNode` → ring modulator (a 50 Hz sine
+`OscillatorNode` driving a `GainNode`'s gain) → light `WaveShaperNode` → wet mix, plus a little
+dry signal → destination (`src/offscreen/robot-effect.ts`, numbers as named constants). Other
+voices play dry. The element can be attached to Web Audio only once, so after the first Robot
+read every voice goes through the graph (dry ones straight through). If Web Audio fails, it
+plays dry and logs.
+
 ## Modules and boundaries
 
 | Module | Interface | Knows about |
