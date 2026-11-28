@@ -17,7 +17,15 @@ export interface VoicePicker {
  * Single-select chips in labelled rows: one radiogroup, roving tabindex, arrow keys move and
  * select (as native radios do), each chip at least 44 px tall.
  */
-export function createVoicePicker(label: string, rows: VoiceGroupRow[], onSelect: (key: string) => void): VoicePicker {
+/** How long the pointer rests on a chip before it counts as intent (hover prefetch). */
+const HOVER_INTENT_MS = 200;
+
+export function createVoicePicker(
+  label: string,
+  rows: VoiceGroupRow[],
+  onSelect: (key: string) => void,
+  onIntent: (key: string) => void,
+): VoicePicker {
   const el = document.createElement("div");
   el.className = "voice-picker";
   const heading = document.createElement("p");
@@ -49,6 +57,13 @@ export function createVoicePicker(label: string, rows: VoiceGroupRow[], onSelect
       button.dataset.key = chip.key;
       button.textContent = chip.label;
       button.addEventListener("click", () => onSelect(chip.key));
+      // Intent: pointer resting 200 ms, or keyboard focus. Leaving earlier cancels it.
+      let hover: ReturnType<typeof setTimeout> | undefined;
+      button.addEventListener("pointerenter", () => {
+        hover = setTimeout(() => onIntent(chip.key), HOVER_INTENT_MS);
+      });
+      button.addEventListener("pointerleave", () => clearTimeout(hover));
+      button.addEventListener("focus", () => onIntent(chip.key));
       chips.push(button);
       chipsEl.append(button);
     }

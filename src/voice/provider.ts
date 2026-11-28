@@ -9,6 +9,8 @@ export interface SpeakEvents {
   /** How far the voice has got, as a character index into the text passed to speak(). */
   onProgress(charIndex: number): void;
   onEnd(): void;
+  /** Playback is waiting for the next chunk to be synthesized (a gap). */
+  onWaiting(): void;
   /** Speech was cut off by something else (another extension, the system). */
   onInterrupted(): void;
   onError(message: string): void;
@@ -18,6 +20,13 @@ export interface VoiceProvider {
   speak(text: string, lang: SupportedLanguage, voice: VoiceEntry, speed: Speed, events: SpeakEvents): void;
   /** Changes the speed of what is playing or paused. False if it can't (the caller restarts from the sentence). */
   setSpeed(speed: Speed): boolean;
+  /**
+   * Switches voice and language for what is still to come while the current audio keeps playing.
+   * False if the provider can't (the caller restarts from the sentence).
+   */
+  switchVoice(voice: VoiceEntry, lang: SupportedLanguage): boolean;
+  /** Synthesizes the next part in this voice ahead of a likely tap (no-op if unsupported). */
+  prefetch(voice: VoiceEntry, lang: SupportedLanguage): void;
   pause(): void;
   /** Resumes the paused utterance. False if it can't (the caller then speaks again from the sentence). */
   resume(): Promise<boolean>;

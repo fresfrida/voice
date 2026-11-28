@@ -54,6 +54,8 @@ export async function handleCommand(command: PlayerCommand): Promise<void> {
       return setVoice(command.tabId, command.voiceKey);
     case "setSpeed":
       return setSpeed(command.tabId, command.speed);
+    case "prefetchVoice":
+      return prefetchVoice(command.tabId, command.voiceKey);
   }
 }
 
@@ -117,7 +119,11 @@ async function speakFrom(context: ReadingContext): Promise<void> {
 
   voice.speak(context.text.slice(context.offset), context.language, chosenVoice, settings.speed, {
     onStart: () => {
-      if (current()) void commit({ ...getState(), status: "playing", error: undefined });
+      if (current()) void commit({ ...getState(), status: "playing", pendingVoice: undefined, error: undefined });
+    },
+    onWaiting: () => {
+      // Only a voice or language switch shows a status; an ordinary gap between chunks is silent.
+      if (current() && getState().pendingVoice) void commit({ ...getState(), status: "working" });
     },
     onProgress: (charIndex) => {
       if (!current()) return;
@@ -191,10 +197,24 @@ async function setVoice(tabId: number, voiceKey: string): Promise<void> {
   const state = getState();
   if (state.tabId !== tabId) return; // the popup re-renders with the new voice
   if (state.status === "playing" || state.status === "paused") {
+    // Inworld: the current sentence finishes, the next one comes in the new voice.
+    const reading = getReading();
+    if (reading && utteranceAlive && voice.switchVoice(voiceByKey(voiceKey), reading.language)) {
+      await commit({ ...state, pendingVoice: voiceByKey(voiceKey).key });
+      return;
+    }
     await commit({ ...state, status: "working", progress: state.progress });
     return speakFromCurrentSentence({});
   }
   if (state.status === "working") return startRead(tabId);
+}
+
+/** Hover or focus on a voice chip while reading: synthesize the next part in that voice early. */
+async function prefetchVoice(tabId: number, voiceKey: string): Promise<void> {
+  const state = getState();
+  const reading = getReading();
+  if (state.tabId !== tabId || state.status !== "playing" || !reading || !utteranceAlive) return;
+  voice.prefetch(voiceByKey(voiceKey), reading.language);
 }
 
 async function stop(tabId: number): Promise<void> {
@@ -225,7 +245,13 @@ async function setLanguage(tabId: number, language: SupportedLanguage | "auto"):
   }
   if (state.tabId !== tabId) return; // the popup re-renders from the saved choice
   if ((state.status === "playing" || state.status === "paused") && getReading() && language !== "auto") {
-    // Same text, new language: continue from the current sentence.
+    // Same text, new language: Inworld switches at the next sentence; otherwise restart from this one.
+    const reading = getReading()!;
+    if (utteranceAlive && voice.switchVoice(voiceByKey((await getSettings()).voiceId), language)) {
+      setReading({ ...reading, language });
+      await commit({ ...state, language, languageChosenBy: "site", pendingVoice: state.voiceKey });
+      return;
+    }
     await commit({ ...state, status: "working", language, languageChosenBy: "site" });
     return speakFromCurrentSentence({ language });
   }

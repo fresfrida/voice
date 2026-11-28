@@ -219,7 +219,9 @@ p, h1 { margin: 0; }
 .voice-picker__row-label { font-size: var(--font-12); color: var(--color-muted); }
 .voice-picker__chips {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* As many equal columns as the row has chips (3 Fun, 4 Natural). */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: var(--space-8);
 }
 .chip {

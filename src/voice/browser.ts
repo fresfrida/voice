@@ -32,6 +32,12 @@ export const browserProvider: VoiceProvider = {
   setSpeed() {
     return false; // chrome.tts can't change rate mid-utterance
   },
+  switchVoice() {
+    return false; // chrome.tts can't change voice mid-utterance
+  },
+  prefetch() {
+    // Nothing to prefetch: the Chrome voice is local.
+  },
   pause() {
     chrome.tts.pause();
   },

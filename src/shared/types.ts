@@ -58,6 +58,8 @@ export interface PlayerState {
   voiceKey: string;
   /** The chosen speed; filled in from settings for the popup. */
   speed: Speed;
+  /** A voice the user just picked that has not started speaking yet (shown at once in the popup). */
+  pendingVoice?: string;
   error?: PlayerError;
 }
 
@@ -70,7 +72,8 @@ export type PlayerCommand =
   | { type: "setLanguage"; tabId: number; language: SupportedLanguage | "auto" }
   | { type: "setMaster"; tabId: number; enabled: boolean }
   | { type: "setVoice"; tabId: number; voiceKey: string }
-  | { type: "setSpeed"; tabId: number; speed: Speed };
+  | { type: "setSpeed"; tabId: number; speed: Speed }
+  | { type: "prefetchVoice"; tabId: number; voiceKey: string };
 
 /** Service worker → popup. */
 export interface PlayerUpdate {

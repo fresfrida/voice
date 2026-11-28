@@ -21,6 +21,8 @@ export interface ViewHandlers {
   setMaster(enabled: boolean): void;
   setVoice(key: string): void;
   setSpeed(speed: Speed): void;
+  /** Hover or focus on a voice: a hint, sent at background priority. */
+  prefetchVoice(key: string): void;
 }
 
 export interface View {
@@ -76,6 +78,7 @@ export function createView(root: HTMLElement, handlers: ViewHandlers): View {
       chips: VOICES.filter((voice) => voice.group === group).map((voice) => ({ key: voice.key, label: voice.label })),
     })),
     (key) => handlers.setVoice(key),
+    (key) => handlers.prefetchVoice(key),
   );
 
   const provider = el("p", "provider");
@@ -124,6 +127,7 @@ function statusText(state: PlayerState): string {
     const detail = kind === "speechFailed" && state.error?.detail ? ` (${state.error.detail})` : "";
     return ERROR_REASONS[kind] + detail;
   }
+  if (state.status === "working" && state.pendingVoice) return PLAYER_TEXT.switchingVoice;
   return PLAYER_TEXT.status[state.status];
 }
 

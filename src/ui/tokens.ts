@@ -49,6 +49,7 @@ export const PLAYER_TEXT = {
     ended: "Finished. Play again",
     off: "Voice is off: no audio, no API calls",
   },
+  switchingVoice: "Switching voice…",
   untitledPage: "This page",
   play: "Play",
   pause: "Pause",

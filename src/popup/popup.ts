@@ -20,6 +20,7 @@ async function main(): Promise<void> {
     setMaster: (enabled) => send({ type: "setMaster", tabId, enabled }),
     setVoice: (voiceKey) => send({ type: "setVoice", tabId, voiceKey }),
     setSpeed: (speed) => send({ type: "setSpeed", tabId, speed }),
+    prefetchVoice: (voiceKey) => inBackground(() => send({ type: "prefetchVoice", tabId, voiceKey })),
   });
 
   function connect(): chrome.runtime.Port {
@@ -36,6 +37,13 @@ async function main(): Promise<void> {
   }
 
   send({ type: "getState", tabId });
+}
+
+/** Runs a hint at background priority (Scheduler API where available), so taps always go first. */
+function inBackground(task: () => void): void {
+  const scheduler = (globalThis as { scheduler?: { postTask?: (cb: () => void, options: { priority: string }) => Promise<unknown> } }).scheduler;
+  if (scheduler?.postTask) void scheduler.postTask(task, { priority: "background" });
+  else setTimeout(task, 0);
 }
 
 void main();
