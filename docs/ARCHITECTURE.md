@@ -6,8 +6,9 @@ differs, in the same commit as the change.
 ## What it is
 
 A Chrome extension (Manifest V3), loaded unpacked for a local personal demo. Click the toolbar
-icon and the page is read aloud at once, in its own language; click again to stop. There is no
-popup. The extension extracts the page's main text, works out its language (or uses the user's
+icon and a small player opens, stopped; press Play and the page is read aloud in its own
+language, with pause, stop, progress, language and the master switch in the player (brief 03,
+DECISIONS 17; it replaces the earlier no-popup design). The extension extracts the page's main text, works out its language (or uses the user's
 choice for that site) and reads it with ElevenLabs text-to-speech. No translation tonight.
 
 While building and testing, a free stand-in voice (Chrome's built-in `chrome.tts`, using this
@@ -18,13 +19,16 @@ characters. One config value switches to ElevenLabs at the end.
 
 | Piece | Runs in | Notes |
 |---|---|---|
-| Toolbar icon, badge, tooltip | `chrome.action`, driven by the service worker | The icon is the only control. No popup, so `action.onClicked` fires. |
-| Right-click menu on the icon | `chrome.contextMenus` (context `action`), driven by the service worker | Read as, Voice, Voice on (master switch). Max 6 top-level items. |
-| Extraction | the active tab, injected on click with `chrome.scripting.executeScript` | Uses `activeTab`: only the tab the user clicked on. No "read all sites" permission. |
+| Toolbar icon, badge, tooltip | `chrome.action`, driven by the service worker from `PlayerState` | Clicking opens the popup player. No right-click menu. |
+| Popup player | `src/popup/` (`action.default_popup`) | Renders `PlayerState` and sends commands; decides nothing. Never starts playback on open. |
+| Player state | the service worker (`src/background/player-state.ts`), saved to `chrome.storage.session` | The single source of truth; survives a service-worker restart; pushed to open popups over a `chrome.runtime.connect` port. |
+| Keyboard shortcut | `commands` `toggle-playback` (Alt/Option+Shift+V) | Play or pause on the active tab. |
+| Extraction | the active tab, injected on Play with `chrome.scripting.executeScript` | Uses `activeTab` (granted when the popup or shortcut is used on that tab). No "read all sites" permission. |
 | Orchestration, language choice, voice call | the background service worker | The one place the pipeline steps are chained, and the one place that calls the network. |
 | Audio, dev voice | `chrome.tts`, called from the service worker | Chrome plays it; no page or document needed. |
 | Audio, ElevenLabs | an offscreen document (reason `AUDIO_PLAYBACK`) | See "Why offscreen" below. |
 | Settings | `chrome.storage.local` | Master switch, language per site, voice per language. |
+| Player state | `chrome.storage.session` | Current `PlayerState` and the text being read (for resume after a worker restart). Cleared when the browser closes. |
 | Feature flags, voice provider | `src/config/`, compiled into the bundle | |
 | Backend, database, background jobs | none | |
 | Hosting | none | Loaded unpacked from `dist/`. |
@@ -41,41 +45,49 @@ characters. One config value switches to ElevenLabs at the end.
 - An offscreen document only has the `chrome.runtime` API, so it receives everything it needs
   by message and never reads storage itself.
 
-## Data flow: click the icon
+## Data flow: the player
 
-1. `chrome.action.onClicked(tab)` in the service worker. If this tab is already being read:
-   stop (see below) and end here.
-2. Checks: master switch on and `HEAR` flag on. Otherwise badge "OFF", no network call.
-3. Badge "…". Inject extraction into the tab. It returns `{ text, title, htmlLang, url }`,
-   text capped at `MAX_CHARS` (1,500; 300 for the first ElevenLabs tests).
-4. Language: the user's choice for this site if set, else `detectLanguage(text, htmlLang)`.
-   Unsure but supported: read with the best guess (no question asked). Unsupported (for example
-   Japanese): badge "?", tooltip says to pick a language from the right-click menu, no audio.
-5. Voice: the user's voice for that language, else the default in `src/config/languages.ts`.
-6. Speak through the active voice provider (`VOICE_PROVIDER`):
-   - `browser`: `chrome.tts.speak(text, { lang, onEvent })`.
-   - `elevenlabs`: fetch TTS with an `AbortController`, make sure the offscreen document exists,
-     send it the audio as base64 (runtime messages are JSON, so raw bytes do not survive), and
-     it plays.
-7. Badge shows the language in its own script while speaking ("中文", "ID", "EN"); the provider's
-   end or error event clears it or shows the error.
+1. Click the icon: the popup opens, finds its tab, connects a port and sends `getState`. The
+   service worker answers with the state for that tab: the current read if it is this tab,
+   else "Ready" with the tab's title and host. Nothing plays on open.
+2. **Play** (popup button or the shortcut): if this tab is paused, resume. Otherwise start:
+   - Checks: master switch on and `HEAR` flag on. Otherwise state "off", no network call.
+   - State "working". Inject extraction into the tab. It returns
+     `{ text, title, htmlLang, url, method }`, text capped at `MAX_CHARS` (1,500).
+   - Language: the user's choice for this site if set, else `detectLanguage(text, htmlLang)`.
+     Unsure but supported: read with the best guess. Unsupported (for example Japanese): state
+     "error" (kind `unknownLanguage`), badge "?", the player asks to pick a language.
+   - [Future translate step; not built.]
+   - Speak through the active voice provider (`VOICE_PROVIDER`):
+     - `browser`: `chrome.tts.speak(text, { lang, onEvent })`; `start` → "playing", `word`
+       events → progress (`charIndex / text.length`), `end` → "ended", `error` → "error".
+     - `elevenlabs` (brief 05): fetch TTS with an `AbortController`, make sure the offscreen
+       document exists, send it the audio as base64, and it plays.
+3. **Pause**: `chrome.tts.pause()`; **Play** again: `chrome.tts.resume()` (`PAUSE_METHOD =
+   "native"`). If the worker restarted while paused (the utterance's callbacks are gone), or
+   `PAUSE_METHOD = "restart"`, Play speaks again from the start of the sentence that was
+   playing, using the text saved in `storage.session` (DECISIONS 19).
+4. **Stop**, **master switch off**, **navigation** (`tabs.onUpdated` status "loading") and **tab
+   close**: `chrome.tts.stop()`, state back to ready (or empty), badge back to the global look.
+   While the master switch is off, every Play is refused before any network call.
+5. **Language** (player select): saves the language for this site's hostname ("Auto" clears
+   it), and if this tab is being read, restarts the read in that language.
 
-**Stop** (second click) and **master switch off**: abort any request in flight, `chrome.tts.stop()`,
-tell the offscreen document to stop and close it, clear the badge. While the master switch is
-off, every click is refused before any network call.
-
-**Read as** (right-click): saves the language for this site's hostname, and if this tab is being
-read, restarts it in that language. "Auto" clears the site's choice.
+Every change goes through one `commit(state)`: save to `storage.session`, set the badge on that
+tab (language while playing or paused, "…", "!", "?", or the global look; OFF wins while the
+switch is off), and push the state to every open popup. A generation counter makes late events
+from a stopped or replaced utterance change nothing.
 
 ## Modules and boundaries
 
 | Module | Interface | Knows about |
 |---|---|---|
-| `src/extraction/` | `extractMainText(doc): ExtractedPage` | the DOM only. `@mozilla/readability` on a clone of the document; falls back to `document.body.innerText` if Readability finds nothing. |
+| `src/extraction/` | `extractMainText(doc): ExtractedPage` | the DOM only. First the text a person sees on the live page (`visible.ts`: article root, first visible `h1`, visible `p`/`h2`/`h3`/`li`/`blockquote`; skips nav, aside, footer, header, figure, form, button, `aria-hidden`, and hidden or screen-reader-only text by `checkVisibility`, size and clip). Under 200 characters: `@mozilla/readability` on a clone, then `document.body.innerText`. |
 | `src/language/` | `detectLanguage(text, htmlLang): DetectedLanguage` | pure, no I/O |
 | `src/voice/` | `VoiceProvider` with `speak(text, lang, voiceId, events)` and `stop()`; `browser.ts` (`chrome.tts`) and `elevenlabs.ts` | the only files that produce sound or call ElevenLabs |
 | `src/offscreen/` | messages `play` / `stop` | MP3 playback only |
-| `src/background/` | the orchestrator, icon state, right-click menu | chains the steps; checks flags and master switch |
+| `src/background/` | the orchestrator (player commands), `player-state.ts` (the one state, storage, port broadcast), icon state | chains the steps; checks flags and master switch |
+| `src/popup/` | `view.ts` renders `PlayerState` (no Chrome calls); `popup.ts` wires the port; `components/` (icon button, status line, language select, switch) | presentation only; values from `src/ui/tokens.css`, strings from `src/ui/tokens.ts` |
 | `src/config/` | `flags.ts`, `languages.ts` (the one language list, with voices), `constants.ts` (incl. `VOICE_PROVIDER`) | values only, no logic |
 | `src/shared/` | typed messages, stored settings, settings helper | types and storage access |
 
@@ -144,7 +156,7 @@ prompt's names: `LISTEN` → `HEAR`, `AUTO_TRANSLATE_BROWSE` → `READ`, `TRANSL
 A flag that is off means the feature is not built: no placeholder code.
 
 The **master switch** is a runtime setting (`masterEnabled` in `chrome.storage.local`), shown as
-the "Voice on" checkbox in the icon's right-click menu. Turning it off at once stops playback,
+the "Voice on" switch in the player. Turning it off at once stops playback,
 aborts requests in flight and blocks all further external calls until it is turned back on.
 
 ## Deploy-later flags

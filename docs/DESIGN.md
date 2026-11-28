@@ -1,9 +1,12 @@
 # Design direction: Voice
 
 The Owner's direction: "as minimal and as intuitive (ie as little as human in the loop and more
-YOLO) as possible". So there is no popup. The toolbar icon is the whole interface.
+YOLO) as possible", then (brief 03): "we should have a play stop pause button settings. just
+like an mp3 player at the extension on the top" and "open should be stop? then i click play".
+So clicking the icon opens a small player, stopped; Play starts reading. No auto-play.
 
-Values live in `src/ui/tokens.ts` (badge colours, copy keys). Use only those.
+Values live in `src/ui/tokens.css` (colours, type, spacing, radius, sizes) and
+`src/ui/tokens.ts` (badge colours and every string). Use only those.
 
 - **Mood:** calm, quiet, instant. One click does the obvious thing; nothing asks a question
   unless it truly cannot guess.
@@ -12,23 +15,65 @@ Values live in `src/ui/tokens.ts` (badge colours, copy keys). Use only those.
 - **Signature element:** while speaking, the badge shows the language in its own script:
   "中文", "ID", "EN".
 
-## Icon states
+## Popup player
+
+Job: control what is being read, at a glance. The eye hits Play/Pause first, then the
+language, then the title. 360 px wide.
+
+```
++------------------------------------------+
+| [mark] Voice                   [● On ]   |  master switch
+|                                          |
+| 中美俄“三巨头”峰会结束：涉及乌克兰…        |  title, 2 lines max
+| www.bbc.com                              |  muted
+|                                          |
+| ▬▬▬▬▬▬▬▬▬▬▭▭▭▭▭▭▭▭▭▭  Speaking            |  progress + status
+|                                          |
+|        [ ■ ]      [  ❚❚  ]               |  Stop, Play/Pause (primary, 56 px)
+|                                          |
+| Language  [ 中文 · Chinese (detected) ▾ ] |  Auto / 中文 · Chinese / Bahasa Indonesia / English
+|                                          |
+| read aloud by Chrome voice (dev)         |  provider label, muted
++------------------------------------------+
+```
+
+| State | Primary button | Status text (TENTATIVE) | Progress |
+|---|---|---|---|
+| Ready (idle) | Play | "Ready" | empty |
+| Working | Play, disabled | "Getting the page ready…" (amber) | indeterminate (amber) |
+| Playing | Pause | "Speaking" | teal fill |
+| Paused | Play | "Paused" | teal fill, held |
+| Ended | Play | "Finished. Play again" | full |
+| Error | Play (retries) | the reason, in danger red | empty |
+| Can't read (chrome://, Web Store, PDF) | Play | "Can't read this kind of page" (red) | empty |
+| Unknown language | Play | "Can't tell this page's language. Pick one below" (red) | empty |
+| Off | all disabled except the switch | "Voice is off: no audio, no API calls" | empty |
+
+Tokens: ink `#1F3A5F` (mark, primary button, switch on, focus ring), teal `#0F766E` (progress),
+amber `#B45309` (working), red `#B42318` (errors), grey `#6B665E` (muted text). Added for the
+popup surface: text `#1C1B19`, surface `#FFFFFF`, sunken `#F2F0EC`, border `#D8D4CD`
+(DECISIONS 20). Type 12/14/16/20, spacing 4/8/12/16/24, radius 8/12, system font with
+"PingFang SC", "Noto Sans SC". Tap targets ≥ 44 px, visible focus ring, labelled select and
+switch, inline SVG icons (no emoji, no icon font), reduced motion respected.
+
+## Icon and badge
+
+- **The icon:** a speech wave inside a rounded square, ink blue `#1F3A5F` on transparent, at 16,
+  32, 48 and 128 px. No emoji, no gradient.
+- **Signature element:** while playing or paused, the badge shows the language in its own
+  script: "中文", "ID", "EN".
 
 | State | Badge text | Badge colour | Tooltip (TENTATIVE) |
 |---|---|---|---|
-| Idle | none | none | "Voice: click to read this page aloud" |
-| Working (extracting, generating) | "…" | `#B45309` (amber) | "Voice: getting the page ready…" |
-| Speaking | "中文" / "ID" / "EN" | `#0F766E` (teal) | "Voice: reading in 中文 · Chinese, read aloud by ElevenLabs. Click to stop." |
-| Can't tell the language | "?" | `#B45309` | "Voice: can't tell this page's language. Right-click the icon > Read as." |
-| Error | "!" | `#B42318` (red) | "Voice: <short reason>. Click to try again." |
-| Master switch off | "OFF" | `#6B665E` (grey) | "Voice is off: no audio, no API calls. Right-click > Voice on." |
+| Ready, ended | none | none | "Voice: open the player to read this page aloud" |
+| Working | "…" | `#B45309` (amber) | "Voice: getting the page ready…" |
+| Playing, paused | "中文" / "ID" / "EN" | `#0F766E` (teal) | "Voice: reading in 中文 · Chinese, read aloud by Chrome voice (dev)." |
+| Can't tell the language | "?" | `#B45309` | "Voice: can't tell this page's language. Pick one in the player." |
+| Error | "!" | `#B42318` (red) | "Voice: <reason>. Open the player to try again." |
+| Master switch off | "OFF" | `#6B665E` (grey) | "Voice is off: no audio, no API calls. Switch it on in the player." |
 
-While the free development voice is active, the speaking tooltip says "read aloud by Chrome
-voice (dev)" instead of ElevenLabs, so it never claims ElevenLabs when it is not.
+The speaking tooltip and the player name the active provider ("Chrome voice (dev)" now,
+"ElevenLabs" after brief 05), so they never claim ElevenLabs when it is not speaking.
 
-## Right-click menu on the icon (TENTATIVE copy)
-
-- **Read as** ▸ Auto (detect) · 中文 · Chinese · Bahasa Indonesia · English
-  (radio; remembered for this site)
-- **Voice** ▸ the 2 to 3 voices for the current language (radio)
-- **Voice on** (checkbox: the master switch)
+There is no right-click menu: the player is the one home for Play/Pause/Stop, language and the
+master switch. Shortcut: Alt+Shift+V (Option+Shift+V on Mac) plays or pauses the active tab.

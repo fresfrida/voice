@@ -15,11 +15,12 @@ development, ElevenLabs TTS + offscreen playback at the end).
 
 ## Status
 
-Brief 02 (2026-11-28): clicking the icon extracts the page's main text (Readability, injected
-with `chrome.scripting`), detects zh/id/en (or the site's saved choice), and reads it with the
-free `chrome.tts` voice. A second click stops it; unticking "Voice on", navigating or closing the
-tab stops it too. Badge: "…" working, "中文"/"ID"/"EN" speaking, "?" unsupported, red "!" with a
-reason. No Read as / Voice menus and no ElevenLabs yet. Audio is heard by the Owner, not the Coder.
+Brief 03 (2026-11-28): clicking the icon opens a popup player, stopped. Play extracts the text
+a person sees on the page, detects zh/id/en (or uses the site's Language choice) and reads it
+with the free `chrome.tts` voice; Pause/resume, Stop, progress, Language and the master switch
+are in the player; Alt/Option+Shift+V plays or pauses. One `PlayerState` lives in the service
+worker (saved in `storage.session`, pushed to the popup over a port). No right-click menu. No
+ElevenLabs yet. Audio is heard by the Owner, not the Coder.
 
 ## Commands
 
@@ -29,10 +30,16 @@ reason. No Read as / Voice menus and no ElevenLabs yet. Audio is heard by the Ow
   `ELEVENLABS_API_KEY` from `.env.local` (prints one warning if it is missing; never the key).
 - Load unpacked: Chrome > `chrome://extensions` > turn on Developer mode > Load unpacked > pick
   the repo's `dist/` folder. After each rebuild, press the reload arrow on the Voice card.
-- Offline extraction check (dev only, no Chrome, no ElevenLabs):
-  `node scripts/try-extract.mjs <url>` runs the real `extractMainText` and `detectLanguage` in
-  jsdom and prints title, lang attribute, detected language, length, first 300 and last 120
-  characters. jsdom has no layout, so the body fallback uses `textContent` there.
+- Extraction check in real Chrome (dev only, no ElevenLabs): `npm run build && node
+  scripts/try-extract.mjs <url>` opens the URL in the installed Chrome, headless, with a
+  throwaway profile (never the Owner's), runs the built `dist/extraction/inject.js` and the real
+  `detectLanguage`, and prints title, lang attribute, method, detected language, length, first
+  300 and last 120 characters.
+- Popup screenshots: `npm run build && node scripts/popup-shots.mjs <folder>` opens
+  `dist/popup/popup.html` in headless Chrome with a `chrome` stub (only in that script) and saves
+  one PNG per player state. Save them outside the repo (the advisor folder).
+- Shortcut: `chrome://extensions/shortcuts` lists "Play or pause reading this page"
+  (Alt+Shift+V; Option+Shift+V on Mac).
 - Icon: `src/icons/icon.svg` is the source; the PNGs are drawn from the same geometry with
   ImageMagick (`magick`, dev-time only) and committed.
 

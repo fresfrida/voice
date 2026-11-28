@@ -54,8 +54,9 @@ translating typing, sites beyond the 1 to 2 proven ones, backend or proxy, login
 | 18:00 to 18:20 | First commit on main, event branch, scaffold builds and loads, icon, flags, config, menu skeleton; `chrome.tts` speaks a test line | 01 |
 | 18:20 to 19:20 | Click to read on the Chinese page with the free voice: extract, detect, speak; click to stop; badge and tooltip states; master switch | 02 |
 | 19:20 | Scope check (50%). Re-cut if the Chinese page is not reading | |
-| 19:20 to 19:50 | Indonesian page; Read as, remembered per site | 03 |
-| 19:50 to 20:35 | ElevenLabs on: voice list, offscreen playback, Voice menu; first test at 300 characters, then 1,500 for the demo | 04 |
+| 19:20 to 19:50 | Popup player (play, pause, stop, progress, language, master switch) and visible-text extraction | 03 |
+| 19:50 to 20:10 | Indonesian page | 04 |
+| 20:10 to 20:35 | ElevenLabs on: voice list, offscreen playback; first test at 300 characters, then 1,500 for the demo | 05 |
 | 20:35 to 21:00 | Freeze: fixes only, HANDOFF and README, push, Blocker check, rehearse at 20:45, PR into main | |
 
 Check-ins every 30 minutes. Checks: typecheck + build, then the real check: load unpacked and
