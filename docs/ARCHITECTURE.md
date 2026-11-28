@@ -86,6 +86,30 @@ tab (language while playing or paused, "…", "!", "?", or the global look; OFF 
 switch is off), and push the state to every open popup. A generation counter makes late events
 from a stopped or replaced utterance change nothing.
 
+**Chunked Inworld playback** (brief 09; `CHUNKED_PLAYBACK = true` in `constants.ts`, false
+reverts to one whole-text request): `src/voice/chunks.ts` splits the text at sentence ends
+(。！？.!? and line breaks): chunk 1 is one sentence (at most `CHUNK_FIRST_MAX` = 160
+characters), later chunks pack whole sentences up to `CHUNK_LATER_MAX` = 400 (a sentence is cut
+only if it alone is longer). `inworld.ts` sends chunk 1 at once (the offscreen document is
+prepared in parallel), plays it as soon as it is back, and synthesizes the next chunk when the
+current one starts playing (never more than 2 requests in flight). The offscreen player plays
+chunks in order on the same `<audio>` element: `play` starts one now, `enqueue` holds the next
+and starts it the moment the current one ends (no round trip), so speed and the Robot effect
+keep working and the small gap falls at a sentence end. Audio ids encode the read and the
+chunk, so events from an old read are ignored. Progress = the chunk's start offset plus its
+word-timestamp position. Stop and master off abort every request in flight.
+
+**Voice and language switch** (brief 09): `VoiceProvider.switchVoice(voice, lang)` keeps the
+chunk that is playing, drops queued chunks (`clearQueue`) and aborts their requests, and
+synthesizes the next chunk in the new voice at once; the state carries `pendingVoice` until it
+starts, and if the old chunk ends first the status is "working" with `pendingVoice` ("Switching
+voice…"). A cache of `CHUNK_CACHE_SIZE` = 30 chunks (key: voice, Inworld id, language, text)
+makes switching back free and instant. **Hover prefetch**: a chip hovered 200 ms (or focused)
+sends `prefetchVoice` at background priority (`scheduler.postTask`, else `setTimeout`); the
+worker synthesizes the next chunk in that voice into the cache, once per voice and chunk,
+only while playing and with fewer than 2 requests in flight. The Chrome dev voice returns
+false from `switchVoice` and restarts from the sentence, as before.
+
 **Speed** (brief 07): `StoredSettings.speed` (0.5, 0.75, 1, 1.5, 2; `SPEEDS` in
 `constants.ts`), remembered for every page. Inworld: the offscreen `<audio>` element's
 `playbackRate` with `preservesPitch = true`, set on `play` and changed live by `setRate`, so a

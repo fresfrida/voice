@@ -33,9 +33,13 @@ Inworld workspace (ids in `voices.ts`, previews in the advisor folder). `VOICE_P
 redesigned, Scary and Rapper replace Grumpy and Pup (3 samples each, sample 1 in use), Robot
 plays through a machine effect, and a speed control (0.5×–2×) sits under the transport.
 Brief 08: Owner's picks locked (Scary sample 2; Rapper and Robot sample 1); Bouncy replaced by
-Kids (system voice Abby + chorus effect, `src/offscreen/kids-effect.ts`); an old stored
-`bouncy-toon` choice plays as Kids. Gentle F/M replaced by Girlfriend/Boyfriend (`sweet-f`,
-`sweet-m`; old choices map to them).
+Kids (system voice Abby + chorus); brief 09 removed Kids again (old `kids`/`bouncy-toon`
+choices fall back to the default voice). Gentle F/M replaced by Girlfriend/Boyfriend (`sweet-f`,
+`sweet-m`; old choices map to them). Brief 09: Podcasters redesigned as radio DJs and Rapper
+as hip-hop (3 samples each, sample 1 in use); Inworld audio is synthesized and played in
+sentence chunks (first audio after one sentence; voice and language switch at the next
+sentence with no stop; 30-chunk cache; hover prefetch). `CHUNKED_PLAYBACK = false` in
+`constants.ts` reverts to whole-text synthesis.
 Audio is heard by the Owner, not the Coder.
 
 ## Commands
@@ -62,6 +66,8 @@ Audio is heard by the Owner, not the Coder.
   then runs one zh-CN synthesize check (`check-zh.mp3`). Idempotent; waits 31 s between designs.
 - Robot effect listening check: `node scripts/robot-effect-check.mjs <robot.wav> <out.wav> 10`
   renders a sample through the real effect offline in headless Chrome (throwaway profile).
+- Latency check: `node scripts/latency-check.mjs <folder>` times one Mandarin sentence on
+  `inworld-tts-2` and `inworld-tts-2-flash` (3 runs each) and saves `flash-check.mp3`.
 - Switch the voice: `VOICE_PROVIDER` in `src/config/constants.ts` (`"browser"` free,
   `"inworld"` paid), then `npm run build` and ↻ on the extension card.
 - Icon: `src/icons/icon.svg` is the source; the PNGs are drawn from the same geometry with

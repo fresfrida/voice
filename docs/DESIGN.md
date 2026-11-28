@@ -65,14 +65,16 @@ Remembered for every page. Disabled when Voice is off. With Inworld the change i
 
 ## Voice picker (brief 06–07, TENTATIVE copy)
 
-Below Language: "Voice", then two labelled rows, "Fun" (Kids, Scary, Robot, Rapper; brief 07
-replaced Grumpy and Pup, brief 08 replaced Bouncy with Kids: a child voice through a chorus so it
-sounds like a small group reading together) and
+Below Language: "Voice", then two labelled rows, "Fun" (Scary, Robot, Rapper: three equal chips; brief 07
+replaced Grumpy and Pup, brief 09 removed Kids) and
 "Natural" (Podcaster F, Girlfriend, Podcaster M, Boyfriend; the Owner renamed the reporters to podcasters and, in brief 08, the Gentle voices to sweet Girlfriend and Boyfriend voices). Four chips per row in an equal grid,
 each at least 44 px tall, 12 px text on one line (2 px side padding, -0.01em letter spacing); the selected chip is filled ink with white text, the
 others outlined. One radiogroup: arrow keys move and select, roving tab stop. One tap saves the
-voice for every language; while reading it continues from the current sentence in the new
-voice. Disabled when Voice is off. Footer: "read aloud by Inworld · <voice label>", or "read
+voice for every language. While reading, the chip and footer change at once; the sentence
+playing finishes in the old voice and the next one starts in the new voice. If that sentence
+is not ready yet, the status line shows "Switching voice…" (never "Getting the page ready…").
+Resting the pointer on a chip for 200 ms (or focusing it) prepares that voice's next sentence,
+so the tap that follows is instant. Disabled when Voice is off. Footer: "read aloud by Inworld · <voice label>", or "read
 aloud by Chrome voice (dev)" while the free voice is active (its pitch/rate presets only
 approximate each voice). Robot also plays through a machine effect (ring modulation) with the
 Inworld voice.
