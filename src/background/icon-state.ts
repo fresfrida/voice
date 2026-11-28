@@ -47,3 +47,19 @@ export async function setIconState(tabId: number | null, state: IconState): Prom
   if (look.color) await chrome.action.setBadgeBackgroundColor({ ...target, color: look.color });
   await chrome.action.setTitle({ ...target, title: look.title });
 }
+
+/** The look every tab falls back to: OFF while the master switch is off, else idle. */
+export function globalLook(masterEnabled: boolean): IconState {
+  return masterEnabled ? { kind: "idle" } : { kind: "off" };
+}
+
+/**
+ * Sets the global look and the same look on every open tab, so an earlier per-tab badge
+ * (for example "中文" or "!") never hides OFF. Tab ids need no "tabs" permission.
+ */
+export async function setLookEverywhere(masterEnabled: boolean): Promise<void> {
+  const look = globalLook(masterEnabled);
+  await setIconState(null, look);
+  const tabs = await chrome.tabs.query({});
+  await Promise.all(tabs.map((tab) => (tab.id === undefined ? undefined : setIconState(tab.id, look))));
+}

@@ -24,6 +24,13 @@ export const TOOLTIPS = {
   off: "Voice is off: no audio, no API calls. Right-click > Voice on.",
 } as const;
 
+/** Short reasons shown in the error tooltip ("Voice: <reason>. Click to try again."). */
+export const ERROR_REASONS = {
+  noText: "No readable text on this page",
+  cannotRead: "Can't read this kind of page",
+  speechFailed: "The voice could not speak",
+} as const;
+
 export const PROVIDER_LABELS = {
   browser: "Chrome voice (dev)",
   elevenlabs: "ElevenLabs",

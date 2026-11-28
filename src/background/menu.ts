@@ -1,6 +1,7 @@
 import { getSettings, updateSettings } from "../shared/settings";
 import { MENU_TITLES } from "../ui/tokens";
-import { setIconState } from "./icon-state";
+import { setLookEverywhere } from "./icon-state";
+import { stopReading } from "./orchestrator";
 
 const MASTER_SWITCH_ID = "voice-on";
 
@@ -15,12 +16,13 @@ export async function setUpMenu(): Promise<void> {
     checked: masterEnabled,
     contexts: ["action"],
   });
-  await setIconState(null, masterEnabled ? { kind: "idle" } : { kind: "off" });
+  await setLookEverywhere(masterEnabled);
 }
 
 export async function handleMenuClick(info: chrome.contextMenus.OnClickData): Promise<void> {
   if (info.menuItemId !== MASTER_SWITCH_ID) return;
   const masterEnabled = info.checked === true;
+  if (!masterEnabled) await stopReading();
   await updateSettings({ masterEnabled });
-  await setIconState(null, masterEnabled ? { kind: "idle" } : { kind: "off" });
+  await setLookEverywhere(masterEnabled);
 }
