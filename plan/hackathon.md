@@ -69,6 +69,8 @@ claim ElevenLabs in the tooltip or pitch for that run.
 
 - Chinese: https://www.bbc.com/zhongwen/articles/c38x04eppnpdo/simp (BBC News 中文, 19 Nov 2026, extraction checked with `scripts/try-extract.mjs`)
 - Indonesian: https://www.antaranews.com/berita/5876855/menyusuri-denyut-seni-abadi-di-omah-koleksi-didik-nini-thowok (ANTARA, arts and culture; extraction checked with `scripts/try-extract.mjs`, id (sure), about 1,480 characters; an ad "Temukan lebih banyak" line sometimes appears near the end. Kompas.com blocks headless Chrome (403); detik.com always has the ad label "SCROLL TO CONTINUE WITH CONTENT")
+- Tamil: https://www.tamilmurasu.com.sg/community/short-plays-made-audience-laugh-and-think (Tamil Murasu, short plays event; ta (sure) although the page says lang="en", 1,465 characters)
+- Malay: https://www.beritaharian.sg/gaya-hidup/belajar-mengenai-wang-sambil-bermain-di-muzium-kanak-kanak (Berita Harian, children's museum exhibition; ms (sure), but only the 291-character free lede: the rest needs a sign-in. bharian.com.my returned 403; bernama.com did not respond)
 
 ## Budget
 

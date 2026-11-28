@@ -98,16 +98,25 @@ not a guarantee.
 
 ## Language detection
 
-Supported tonight: `zh` (Mandarin), `id` (Indonesian), `en` (English).
+Supported: `en` (English), `zh` (Mandarin), `ms` (Malay), `ta` (Tamil), `id` (Indonesian):
+Singapore's four official languages plus Indonesian. All language data (tags, word lists,
+family, tie default) lives in `src/config/languages.ts`.
 
-1. Normalise the page's `lang` attribute: `zh`, `zh-CN`, `zh-Hans`, `zh-TW` → `zh`; `id`, `in`
-   → `id`; `en-*` → `en`.
-2. Check it against the text, because many sites keep a template `lang="en"` on non-English
-   text: count Han, Kana and Latin characters. Any Kana → Japanese, unsupported tonight. Mostly
-   Han → `zh`. Mostly Latin → compare common Indonesian words (yang, dan, di, ini, itu, untuk,
-   dengan, dari, tidak, akan) with common English words.
-3. If the attribute and the text disagree, the text wins.
-4. The user's "Read as" choice for the site always wins over detection.
+1. Normalise the page's `lang` attribute: `zh-*` → `zh`; `id`, `in` → `id`; `ms`, `zsm` → `ms`;
+   `ta` → `ta`; `en-*` → `en`.
+2. Check it against the text, because many sites keep a template `lang="en"` on other text
+   (Tamil Murasu does): count Han, Kana, Tamil and Latin characters. Any Kana → Japanese,
+   unsupported. Tamil outnumbers Han and Latin → `ta`. Mostly Han → `zh`. Mostly Latin →
+   compare common English words with the Malay family's shared words (yang, dan, di, ini, itu,
+   untuk, dengan, dari, tidak, akan); a tie uses the attribute if it names a Latin-script
+   language, else `en`.
+3. Inside the Malay family: the `lang` attribute decides if it says `ms` or `id` (sure).
+   Otherwise distinguishing words: Malay kerana, boleh, sahaja, bahawa, selepas, wang, polis,
+   pejabat, kerajaan, ialah; Indonesian karena, bisa, saja, bahwa, setelah, uang, polisi,
+   kantor, pemerintah, adalah. More hits wins (sure if at least 2 and double the other); a tie
+   gives `id`, not sure.
+4. Otherwise, if the attribute and the text disagree, the text wins.
+5. The user's Language choice for the site (in the player) always wins over detection.
 
 No language-detection API.
 

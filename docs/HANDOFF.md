@@ -21,7 +21,9 @@ with the free `chrome.tts` voice; Pause/resume, Stop, progress, Language and the
 are in the player; Alt/Option+Shift+V plays or pauses. One `PlayerState` lives in the service
 worker (saved in `storage.session`, pushed to the popup over a port). No right-click menu. No
 ElevenLabs yet. Brief 04: tables and footnote markers are skipped, the player's status text
-sits on one fixed line, and the Indonesian demo page is pinned in plan/hackathon.md. Audio is heard by the Owner, not the Coder.
+sits on one fixed line, and the Indonesian demo page is pinned in plan/hackathon.md. Brief 05:
+Tamil and Malay added (Singapore's four official languages plus Indonesian), with Malay told
+apart from Indonesian; Tamil and Malay demo pages pinned. Audio is heard by the Owner, not the Coder.
 
 ## Commands
 
