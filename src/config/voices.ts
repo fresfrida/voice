@@ -45,7 +45,7 @@ export const VOICES: VoiceEntry[] = [
     label: "Rapper",
     group: "fun",
     designPrompt: "An original hip-hop MC: laid-back swagger and attitude, a rhythmic flow that rides a beat, punchy bars, street-smart cadence, a deep confident tone with a slight rasp, playful ad-lib energy. Not an imitation of any real artist.",
-    inworldVoiceId: "nifty-flute-1911__design-voice-a8793816",
+    inworldVoiceId: "nifty-flute-1911__design-voice-515d4dd0", // Owner's pick: sample 3
     inworldCandidates: ["nifty-flute-1911__design-voice-a8793816","nifty-flute-1911__design-voice-11e66806","nifty-flute-1911__design-voice-515d4dd0"],
     browser: { pitch: 1.1, rate: 1.2 },
   },
@@ -54,7 +54,7 @@ export const VOICES: VoiceEntry[] = [
     label: "Podcaster F",
     group: "natural",
     designPrompt: "An original, high-energy female radio DJ in her late twenties: bright, upbeat, punchy and charismatic, a big smile in her voice, quick lively pace, crisp diction, like hosting a morning drive-time show. Not an imitation of any real person.",
-    inworldVoiceId: "nifty-flute-1911__design-voice-cbdc0433",
+    inworldVoiceId: "nifty-flute-1911__design-voice-d4f54c82", // Owner's pick: sample 2
     inworldCandidates: ["nifty-flute-1911__design-voice-cbdc0433","nifty-flute-1911__design-voice-d4f54c82","nifty-flute-1911__design-voice-a14849ad"],
     browser: { pitch: 1, rate: 1 },
   },
@@ -72,7 +72,7 @@ export const VOICES: VoiceEntry[] = [
     label: "Podcaster M",
     group: "natural",
     designPrompt: "An original, high-energy male radio DJ in his early thirties: bright, upbeat, punchy and charismatic, a big smile in his voice, quick lively pace, crisp diction, like hosting a morning drive-time show. Not an imitation of any real person.",
-    inworldVoiceId: "nifty-flute-1911__design-voice-171cc014",
+    inworldVoiceId: "nifty-flute-1911__design-voice-0deb5700", // Owner's pick: sample 3
     inworldCandidates: ["nifty-flute-1911__design-voice-171cc014","nifty-flute-1911__design-voice-c6b604a5","nifty-flute-1911__design-voice-0deb5700"],
     browser: { pitch: 0.85, rate: 1 },
   },
