@@ -1,7 +1,7 @@
 /** Which voice speaks: "browser" is the free chrome.tts dev voice; "inworld" costs characters. */
 export const VOICE_PROVIDER: "browser" | "inworld" = "inworld";
 
-/** Inworld text-to-speech (one request returns the whole MP3 plus word timestamps). */
+/** Inworld text-to-speech (one request returns the MP3 of one chunk; no word timestamps). */
 export const INWORLD_TTS_URL = "https://api.inworld.ai/tts/v1/voice";
 export const INWORLD_MODEL_ID = "inworld-tts-2";
 export const INWORLD_AUDIO_ENCODING = "MP3";
@@ -24,14 +24,16 @@ export type Speed = (typeof SPEEDS)[number];
 export const DEFAULT_SPEED: Speed = 1;
 
 /**
- * Inworld synthesis in sentence chunks: the first sentence is synthesized and played at once,
- * the next chunk is synthesized while the current one plays. false = the whole text in one
- * request (the earlier behaviour), as a one-line revert.
+ * Inworld synthesis in sentence chunks: one sentence per request, so the first audio and a voice
+ * switch wait for one sentence only. false = the whole text in one request (the earlier
+ * behaviour), as a one-line revert.
  */
 export const CHUNKED_PLAYBACK = true;
-/** First chunk: one sentence, at most this many characters (fast first audio). */
-export const CHUNK_FIRST_MAX = 160;
-/** Later chunks: whole sentences packed up to this many characters. */
-export const CHUNK_LATER_MAX = 400;
+/** A sentence shorter than this is merged with the next one (fewer tiny requests). */
+export const CHUNK_MIN = 40;
+/** A sentence longer than this is split at a comma or space. */
+export const CHUNK_MAX = 220;
+/** Chunks synthesized ahead of the one playing. */
+export const CHUNKS_AHEAD = 2;
 /** Synthesized chunks kept in memory (voice + language + text), so switching back is instant and free. */
 export const CHUNK_CACHE_SIZE = 30;

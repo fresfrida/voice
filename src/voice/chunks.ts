@@ -1,5 +1,5 @@
 // Splits text into synthesis chunks at sentence ends. Pure; the only place chunking rules live.
-import { CHUNKED_PLAYBACK, CHUNK_FIRST_MAX, CHUNK_LATER_MAX } from "../config/constants";
+import { CHUNKED_PLAYBACK, CHUNK_MAX, CHUNK_MIN } from "../config/constants";
 
 export interface TextChunk {
   text: string;
@@ -11,37 +11,27 @@ export interface TextChunk {
 const SENTENCE = /[^。！？.!?\n]*(?:[。！？.!?\n]+|$)/g;
 
 /**
- * First chunk: one sentence (at most CHUNK_FIRST_MAX characters) for the fastest first audio.
- * Later chunks: whole sentences packed up to CHUNK_LATER_MAX. A sentence is cut only when it
- * alone is longer than the limit (at a space or comma if one is near). With CHUNKED_PLAYBACK
- * off, the whole text is one chunk (the earlier whole-text behaviour).
+ * One sentence per chunk. A sentence longer than CHUNK_MAX is split (at a comma or space if one
+ * is near the limit); a sentence shorter than CHUNK_MIN is merged with the next one, as long as
+ * the result stays within CHUNK_MAX. With CHUNKED_PLAYBACK off, the whole text is one chunk
+ * (the earlier whole-text behaviour).
  */
 export function splitIntoChunks(text: string): TextChunk[] {
   if (!CHUNKED_PLAYBACK || text.length === 0) return text ? [{ text, start: 0 }] : [];
-  const sentences: TextChunk[] = [];
+  const pieces: TextChunk[] = [];
   for (const match of text.matchAll(SENTENCE)) {
-    if (match[0].length > 0) sentences.push({ text: match[0], start: match.index });
+    if (match[0].length > 0) pieces.push(...cutLong({ text: match[0], start: match.index }, CHUNK_MAX));
   }
 
-  const [first, ...rest] = sentences;
-  if (!first) return [];
-  // First chunk: the first sentence, or its first piece if that sentence is very long.
-  const firstPieces = cutLong(first, CHUNK_FIRST_MAX);
-  const chunks: TextChunk[] = [firstPieces[0]];
-  const remaining = firstPieces.length > 1
-    ? [{ text: first.text.slice(firstPieces[0].text.length), start: first.start + firstPieces[0].text.length }, ...rest]
-    : rest;
-
-  // Later chunks: pack whole sentences (they are contiguous) up to CHUNK_LATER_MAX.
+  // Pieces are contiguous, so a short one can absorb the next by appending its text.
+  const chunks: TextChunk[] = [];
   let current: TextChunk | null = null;
-  for (const sentence of remaining) {
-    for (const piece of cutLong(sentence, CHUNK_LATER_MAX)) {
-      if (current && current.text.length + piece.text.length <= CHUNK_LATER_MAX) {
-        current.text += piece.text;
-      } else {
-        if (current) chunks.push(current);
-        current = { ...piece };
-      }
+  for (const piece of pieces) {
+    if (current && current.text.length < CHUNK_MIN && current.text.length + piece.text.length <= CHUNK_MAX) {
+      current.text += piece.text;
+    } else {
+      if (current) chunks.push(current);
+      current = { ...piece };
     }
   }
   if (current) chunks.push(current);

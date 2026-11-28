@@ -1,12 +1,13 @@
 // Inworld text-to-speech. The only file that knows Inworld.
-// The text is synthesized in sentence chunks (src/voice/chunks.ts): chunk 1 plays as soon as it
-// is back, and the next chunk is synthesized while the current one plays, so the first audio
-// and a voice switch wait for one sentence, not the whole text. An offscreen document plays
+// The text is synthesized one sentence per chunk (src/voice/chunks.ts): chunk 1 plays as soon as
+// it is back, and the next CHUNKS_AHEAD chunks are synthesized while the current one plays, so
+// the first audio and a voice switch wait for one sentence, not the whole text. An offscreen document plays
 // the MP3 chunks in order on one <audio> element.
 import {
   type Speed,
   CHUNK_CACHE_SIZE,
   CHUNKED_PLAYBACK,
+  CHUNKS_AHEAD,
   INWORLD_AUDIO_ENCODING,
   INWORLD_BIT_RATE,
   INWORLD_MODEL_ID,
@@ -19,21 +20,18 @@ import { splitIntoChunks, type TextChunk } from "./chunks";
 import type { SpeakEvents, VoiceProvider } from "./provider";
 
 const OFFSCREEN_PATH = "offscreen/offscreen.html";
-/** Never more than this many synthesis requests in flight (current + next). */
-const MAX_IN_FLIGHT = 2;
+/** Never more than this many synthesis requests in flight (the chunks ahead). */
+const MAX_IN_FLIGHT = CHUNKS_AHEAD;
 
 interface InworldResponse {
   audioContent?: string;
   usage?: { processedCharactersCount?: number };
-  timestampInfo?: { wordAlignment?: { words?: string[]; wordStartTimeSeconds?: number[] } };
   message?: string;
 }
 
-/** Synthesized audio for one chunk, with word timings mapped to characters of that chunk. */
+/** Synthesized audio for one chunk. */
 interface ChunkAudio {
   audio: string;
-  wordChars: number[];
-  wordTimes: number[];
   effect: OffscreenEffect;
 }
 
@@ -233,7 +231,7 @@ chrome.runtime.onMessage.addListener((message: OffscreenEvent) => {
       s.playing = index;
       if (s.queued === index) s.queued = null;
       s.events.onStart();
-      request(s, index + 1); // synthesize the next chunk while this one plays
+      requestAhead(s, index); // synthesize the next chunks while this one plays
       enqueueNextIfReady(s);
       return;
     case "time": {
@@ -285,7 +283,6 @@ async function synthesize(text: string, voice: VoiceEntry, lang: SupportedLangua
         modelId: INWORLD_MODEL_ID,
         language: LANGUAGES[lang].ttsLang,
         audioConfig: { audioEncoding: INWORLD_AUDIO_ENCODING, bitRate: INWORLD_BIT_RATE },
-        timestampType: "WORD",
       }),
       signal,
     });
@@ -298,12 +295,7 @@ async function synthesize(text: string, voice: VoiceEntry, lang: SupportedLangua
   if (!json.audioContent) throw new Error("Inworld returned no audio");
   console.info(`Voice: Inworld processed ${json.usage?.processedCharactersCount ?? "?"} characters`);
 
-  const alignment = json.timestampInfo?.wordAlignment;
-  const audio: ChunkAudio = {
-    audio: json.audioContent,
-    ...mapWordsToText(alignment?.words ?? [], alignment?.wordStartTimeSeconds ?? []),
-    effect: voice.effect ?? null,
-  };
+  const audio: ChunkAudio = { audio: json.audioContent, effect: voice.effect ?? null };
   cache.set(key, audio);
   while (cache.size > CHUNK_CACHE_SIZE) cache.delete(cache.keys().next().value!);
   return audio;
@@ -314,30 +306,9 @@ function cacheKey(voice: VoiceEntry, lang: SupportedLanguage, text: string): str
   return `${voice.key}|${voice.inworldVoiceId}|${lang}|${text}`;
 }
 
-/** `words` covers every token of the input in order, so running lengths give each token's offset. */
-function mapWordsToText(words: string[], starts: number[]): { wordChars: number[]; wordTimes: number[] } {
-  const wordChars: number[] = [];
-  const wordTimes: number[] = [];
-  let offset = 0;
-  words.forEach((word, index) => {
-    if (starts[index] !== undefined) {
-      wordChars.push(offset);
-      wordTimes.push(starts[index]);
-    }
-    offset += word.length;
-  });
-  return { wordChars, wordTimes };
-}
-
-/** Character index within a chunk at `time`: from word timestamps, else in proportion to the duration. */
+/** Character index within a chunk at `time`, in proportion to the duration (no word timestamps). */
 function charIndexAt(chunk: ChunkState, time: number, duration: number): number {
-  const audio = chunk.audio;
-  if (audio && audio.wordTimes.length > 0) {
-    let index = 0;
-    for (let i = 0; i < audio.wordTimes.length && audio.wordTimes[i] <= time; i++) index = i;
-    return Math.min(audio.wordChars[index], chunk.text.length);
-  }
-  return duration > 0 ? Math.floor((time / duration) * chunk.text.length) : 0;
+  return duration > 0 ? Math.min(chunk.text.length, Math.floor((time / duration) * chunk.text.length)) : 0;
 }
 
 function playCommand(s: Session, index: number, audio: ChunkAudio, startAt: number): OffscreenCommand {
@@ -352,6 +323,11 @@ function audioId(s: Session, index: number): number {
 function indexOf(s: Session, id: number): number | null {
   const index = id - s.id * 10_000;
   return index >= 0 && index < s.chunks.length ? index : null;
+}
+
+/** Requests the CHUNKS_AHEAD chunks after `index` (each at most once). */
+function requestAhead(s: Session, index: number): void {
+  for (let next = index + 1; next <= index + CHUNKS_AHEAD; next++) request(s, next);
 }
 
 function inFlight(s: Session): number {
