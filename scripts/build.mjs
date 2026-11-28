@@ -39,6 +39,23 @@ await build({
   logLevel: "warning",
 });
 
+// Popup player: a classic script (also loads from file:// for the screenshot check) and one CSS file.
+await build({
+  entryPoints: { "popup/popup": "src/popup/popup.ts" },
+  outdir: "dist",
+  bundle: true,
+  format: "iife",
+  target: "chrome120",
+  logLevel: "warning",
+});
+await build({
+  entryPoints: { "popup/popup": "src/popup/popup.css" },
+  outdir: "dist",
+  bundle: true,
+  logLevel: "warning",
+});
+
+cpSync("src/popup/popup.html", "dist/popup/popup.html");
 cpSync("src/manifest.json", "dist/manifest.json");
 cpSync("src/icons", "dist/icons", { recursive: true, filter: (src) => !src.endsWith(".svg") });
 console.log("built dist/");

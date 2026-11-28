@@ -4,13 +4,14 @@
   "version": "0.1.0",
   "description": "Reads a page aloud in its own language.",
   "action": {
-    "default_title": "Voice: click to read this page aloud",
+    "default_title": "Voice: open the player to read this page aloud",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png",
       "48": "icons/icon-48.png",
       "128": "icons/icon-128.png"
-    }
+    },
+    "default_popup": "popup/popup.html"
   },
   "icons": {
     "16": "icons/icon-16.png",
@@ -27,5 +28,14 @@
     "scripting",
     "storage",
     "tts"
-  ]
+  ],
+  "commands": {
+    "toggle-playback": {
+      "suggested_key": {
+        "default": "Alt+Shift+V",
+        "mac": "Alt+Shift+V"
+      },
+      "description": "Play or pause reading this page"
+    }
+  }
 }
