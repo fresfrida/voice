@@ -68,7 +68,7 @@ claim ElevenLabs in the tooltip or pitch for that run.
 ## Demo pages (pick exact articles at 18:00, news rolls)
 
 - Chinese: https://www.bbc.com/zhongwen/articles/c38x04eppnpdo/simp (BBC News 中文, 19 Nov 2026, extraction checked with `scripts/try-extract.mjs`)
-- Indonesian: one article on Kompas.com. TENTATIVE
+- Indonesian: https://www.antaranews.com/berita/5876855/menyusuri-denyut-seni-abadi-di-omah-koleksi-didik-nini-thowok (ANTARA, arts and culture; extraction checked with `scripts/try-extract.mjs`, id (sure), 1,483 characters. Kompas.com blocks headless Chrome (403); detik.com left an ad label in the text)
 
 ## Budget
 

@@ -20,7 +20,8 @@ a person sees on the page, detects zh/id/en (or uses the site's Language choice)
 with the free `chrome.tts` voice; Pause/resume, Stop, progress, Language and the master switch
 are in the player; Alt/Option+Shift+V plays or pauses. One `PlayerState` lives in the service
 worker (saved in `storage.session`, pushed to the popup over a port). No right-click menu. No
-ElevenLabs yet. Audio is heard by the Owner, not the Coder.
+ElevenLabs yet. Brief 04: tables and footnote markers are skipped, the player's status text
+sits on one fixed line, and the Indonesian demo page is pinned in plan/hackathon.md. Audio is heard by the Owner, not the Coder.
 
 ## Commands
 
