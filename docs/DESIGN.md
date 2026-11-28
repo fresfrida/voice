@@ -67,7 +67,7 @@ Remembered for every page. Disabled when Voice is off. With Inworld the change i
 
 Below Language: "Voice", then two labelled rows, "Fun" (Scary, Robot, Rapper: three equal chips; brief 07
 replaced Grumpy and Pup, brief 09 removed Kids) and
-"Natural" (Podcaster F, Girlfriend, Podcaster M, Boyfriend; the Owner renamed the reporters to podcasters and, in brief 08, the Gentle voices to sweet Girlfriend and Boyfriend voices). Four chips per row in an equal grid,
+"Natural" (Podcaster F, Female, Podcaster M, Male; the Owner renamed the reporters to podcasters, in brief 08 the Gentle voices to sweet Girlfriend and Boyfriend voices, and after brief 10 those labels to Female and Male). Four chips per row in an equal grid,
 each at least 44 px tall, 12 px text on one line (2 px side padding, -0.01em letter spacing); the selected chip is filled ink with white text, the
 others outlined. One radiogroup: arrow keys move and select, roving tab stop. One tap saves the
 voice for every language. **Switching state (brief 10, TENTATIVE copy):** while reading, the
