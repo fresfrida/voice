@@ -8,9 +8,13 @@ export const KIDS_VOICES = [
   { delay: 0.027, rate: 0.55, depth: 0.003, pan: 0.45 },
   { delay: 0.035, rate: 0.8, depth: 0.004, pan: -0.15 },
 ] as const;
-/** Mix levels: the dry voice and each copy, below full scale even in phase (0.35 + 3 × 0.18 = 0.89). */
-export const KIDS_DRY_MIX = 0.35;
-export const KIDS_COPY_MIX = 0.18;
+/**
+ * Mix levels for the dry voice and each copy. The copies are delayed, so they rarely add in
+ * phase: at these levels the rendered check peaks well below full scale with loudness close to a
+ * dry voice (scripts/kids-check.mjs reports the peak).
+ */
+export const KIDS_DRY_MIX = 0.55;
+export const KIDS_COPY_MIX = 0.3;
 
 /** Connects input → dry + 3 chorus copies → output. Returns a function that undoes it. */
 export function connectKidsEffect(ctx: BaseAudioContext, input: AudioNode, output: AudioNode): () => void {
