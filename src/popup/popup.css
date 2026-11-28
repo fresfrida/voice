@@ -93,13 +93,12 @@ p, h1 { margin: 0; }
 /* Progress and status */
 .status-line {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8) var(--space-12);
+  flex-direction: column;
+  gap: var(--space-8);
 }
 .progress {
   position: relative;
-  flex: 1 1 var(--progress-min);
+  width: 100%;
   height: var(--track-height);
   border-radius: var(--radius-full);
   background: var(--color-sunken);
@@ -123,7 +122,16 @@ p, h1 { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   .progress--indeterminate .progress__fill { animation: none; width: 100%; opacity: var(--disabled-opacity); }
 }
-.status-line__text { flex: 0 1 auto; font-size: var(--font-14); color: var(--color-muted); }
+.status-line__text {
+  /* One line, fixed height: every state has the same popup height. */
+  height: var(--status-height);
+  font-size: var(--font-14);
+  line-height: var(--status-height);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-muted);
+}
 .status-line__text[data-tone="danger"] { color: var(--color-danger); }
 .status-line__text[data-tone="working"] { color: var(--color-working); }
 

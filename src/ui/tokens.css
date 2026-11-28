@@ -47,7 +47,7 @@
   --switch-knob: 16px;
   --focus-ring: 2px;
   --border-width: 1px;
-  --progress-min: 140px;
+  --status-height: calc(var(--font-14) * var(--line-tight));
   --press-scale: 0.96;
   --disabled-opacity: 0.4;
   --indeterminate-width: 30%;
