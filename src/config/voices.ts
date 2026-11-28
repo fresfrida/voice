@@ -15,21 +15,12 @@ export interface VoiceEntry {
    */
   inworldCandidates?: string[];
   /** A playback effect applied in the offscreen document (Inworld voice only). */
-  effect?: "robot" | "kids";
+  effect?: "robot";
   /** A rough feel for the free Chrome dev voice. */
   browser: { pitch: number; rate: number };
 }
 
 export const VOICES: VoiceEntry[] = [
-  {
-    key: "kids",
-    label: "Kids",
-    group: "fun",
-    // Inworld SYSTEM voice ("A bright, eager American child voice"); no design needed.
-    inworldVoiceId: "Abby",
-    effect: "kids",
-    browser: { pitch: 1.8, rate: 1.1 },
-  },
   {
     key: "scary",
     label: "Scary",
@@ -53,17 +44,18 @@ export const VOICES: VoiceEntry[] = [
     key: "rapper",
     label: "Rapper",
     group: "fun",
-    designPrompt: "An original hip-hop MC: confident, rhythmic, punchy delivery with swagger and bounce, crisp consonants, energetic flow. Not an imitation of any real artist.",
-    inworldVoiceId: "nifty-flute-1911__design-voice-01e35ec0",
-    inworldCandidates: ["nifty-flute-1911__design-voice-01e35ec0","nifty-flute-1911__design-voice-c9090952","nifty-flute-1911__design-voice-6c923675"],
+    designPrompt: "An original hip-hop MC: laid-back swagger and attitude, a rhythmic flow that rides a beat, punchy bars, street-smart cadence, a deep confident tone with a slight rasp, playful ad-lib energy. Not an imitation of any real artist.",
+    inworldVoiceId: "",
+    inworldCandidates: [],
     browser: { pitch: 1.1, rate: 1.2 },
   },
   {
     key: "podcaster-f",
     label: "Podcaster F",
     group: "natural",
-    designPrompt: "A warm, engaging female podcast host in her thirties: conversational and natural, friendly, clear diction, relaxed and easy to listen to.",
-    inworldVoiceId: "nifty-flute-1911__design-voice-7e2c4bcb",
+    designPrompt: "An original, high-energy female radio DJ in her late twenties: bright, upbeat, punchy and charismatic, a big smile in her voice, quick lively pace, crisp diction, like hosting a morning drive-time show. Not an imitation of any real person.",
+    inworldVoiceId: "",
+    inworldCandidates: [],
     browser: { pitch: 1, rate: 1 },
   },
   {
@@ -79,8 +71,9 @@ export const VOICES: VoiceEntry[] = [
     key: "podcaster-m",
     label: "Podcaster M",
     group: "natural",
-    designPrompt: "A warm, engaging male podcast host in his thirties: conversational and natural, friendly, clear diction, relaxed and easy to listen to.",
-    inworldVoiceId: "nifty-flute-1911__design-voice-f962d9a9",
+    designPrompt: "An original, high-energy male radio DJ in his early thirties: bright, upbeat, punchy and charismatic, a big smile in his voice, quick lively pace, crisp diction, like hosting a morning drive-time show. Not an imitation of any real person.",
+    inworldVoiceId: "",
+    inworldCandidates: [],
     browser: { pitch: 0.85, rate: 1 },
   },
   {
@@ -97,7 +90,8 @@ export const VOICES: VoiceEntry[] = [
 export const DEFAULT_VOICE_KEY = "podcaster-f";
 
 /** Keys of voices that were replaced, mapped to their replacement. */
-const RENAMED_VOICES: Record<string, string> = { "bouncy-toon": "kids", "gentle-f": "sweet-f", "gentle-m": "sweet-m" };
+// Kids (formerly bouncy-toon) was removed: those stored choices fall back to the default voice.
+const RENAMED_VOICES: Record<string, string> = { "gentle-f": "sweet-f", "gentle-m": "sweet-m" };
 
 /** The voice for a stored key; a replaced key maps to its successor, anything unknown to the default. */
 export function voiceByKey(key: string | undefined): VoiceEntry {

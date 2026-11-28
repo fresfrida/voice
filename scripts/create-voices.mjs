@@ -65,6 +65,9 @@ async function loadVoices() {
   return (await import(`${pathToFileURL(outfile).href}?${Date.now()}`)).VOICES;
 }
 
+/** Preview file names for redesigns, so earlier previews of the same key are kept. */
+const PREVIEW_NAME = { "podcaster-f": "podcaster-f-dj", "podcaster-m": "podcaster-m-dj", rapper: "rapper-hh" };
+
 /** Voices still to design get 3 samples; all 3 are published so the Owner can pick one. */
 const SAMPLES = 3;
 const PREVIEW_BY_KEY = {
@@ -72,6 +75,8 @@ const PREVIEW_BY_KEY = {
   scary: "Listen closely. The park is quiet tonight. The flowers do not move. And something is waiting, there, in the dark.",
   "sweet-f": "Hey you. I was just thinking about you. The park is full of flowers today, and I wish you were here to walk with me in the sun.",
   "sweet-m": "Hey you. I was just thinking about you. The park is full of flowers today, and I wish you were here to walk with me in the sun.",
+  "podcaster-f": "Good morning, good morning! You're tuned in to the drive-time show, and wow, do we have a beautiful day for you. The park is in full bloom, so get out there!",
+  "podcaster-m": "Good morning, good morning! You're tuned in to the drive-time show, and wow, do we have a beautiful day for you. The park is in full bloom, so get out there!",
   rapper: "Yo, check it, today's news is fresh, the park's in bloom and the city's blessed, families rolling out with the sun on the street, flowers on the corner, now that's the beat.",
 };
 
@@ -104,7 +109,7 @@ for (const voice of await loadVoices()) {
   if (previews.length === 0) throw new Error(`${voice.key}: design returned no preview`);
   const ids = [];
   for (const [index, preview] of previews.entries()) {
-    writeFileSync(join(outDir, `${voice.key}-${index + 1}.wav`), Buffer.from(preview.previewAudio ?? "", "base64")); // previews come back as WAV
+    writeFileSync(join(outDir, `${PREVIEW_NAME[voice.key] ?? voice.key}-${index + 1}.wav`), Buffer.from(preview.previewAudio ?? "", "base64")); // previews come back as WAV
     const published = await call(`/voices/v1/voices/${encodeURIComponent(preview.voiceId)}:publish`, {
       displayName: `Voice ${voice.label} ${index + 1}`,
       description: voice.designPrompt,

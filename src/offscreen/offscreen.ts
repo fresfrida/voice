@@ -1,7 +1,6 @@
 // Offscreen document (reason AUDIO_PLAYBACK): plays the MP3 the service worker sends.
 // It only has chrome.runtime, so everything arrives by message; it never reads storage.
 import type { OffscreenCommand, OffscreenEffect, OffscreenEvent, OffscreenEventBody, OffscreenReply } from "../shared/offscreen-messages";
-import { connectKidsEffect } from "./kids-effect";
 import { connectRobotEffect } from "./robot-effect";
 
 const audio = new Audio();
@@ -45,8 +44,6 @@ function applyEffect(effect: OffscreenEffect): void {
     graph.source.disconnect();
     if (effect === "robot") {
       disconnectEffect = connectRobotEffect(graph.ctx, graph.source, graph.ctx.destination);
-    } else if (effect === "kids") {
-      disconnectEffect = connectKidsEffect(graph.ctx, graph.source, graph.ctx.destination);
     } else {
       graph.source.connect(graph.ctx.destination);
     }
