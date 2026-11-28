@@ -34,7 +34,8 @@ redesigned, Scary and Rapper replace Grumpy and Pup (3 samples each, sample 1 in
 plays through a machine effect, and a speed control (0.5×–2×) sits under the transport.
 Brief 08: Owner's picks locked (Scary sample 2; Rapper and Robot sample 1); Bouncy replaced by
 Kids (system voice Abby + chorus effect, `src/offscreen/kids-effect.ts`); an old stored
-`bouncy-toon` choice plays as Kids.
+`bouncy-toon` choice plays as Kids. Gentle F/M replaced by Girlfriend/Boyfriend (`sweet-f`,
+`sweet-m`; old choices map to them).
 Audio is heard by the Owner, not the Coder.
 
 ## Commands
