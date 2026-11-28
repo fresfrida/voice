@@ -3,6 +3,7 @@
 import { getSettings } from "../shared/settings";
 import type { PlayerState, PlayerUpdate } from "../shared/types";
 import type { SupportedLanguage } from "../config/languages";
+import { DEFAULT_VOICE_KEY } from "../config/voices";
 import { globalLook, iconStateFor, setIconState } from "./icon-state";
 
 /** What is being spoken, kept so a pause can resume after a service-worker restart. */
@@ -25,6 +26,7 @@ export const EMPTY_STATE: PlayerState = {
   language: null,
   languageChosenBy: "detected",
   progress: 0,
+  voiceKey: DEFAULT_VOICE_KEY,
 };
 
 let state: PlayerState = EMPTY_STATE;

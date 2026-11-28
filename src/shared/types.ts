@@ -1,15 +1,17 @@
 import type { SupportedLanguage } from "../config/languages";
+import { DEFAULT_VOICE_KEY } from "../config/voices";
 
 export interface StoredSettings {
   masterEnabled: boolean;
   languageBySite: Record<string, SupportedLanguage>;
-  voiceByLanguage: Partial<Record<SupportedLanguage, string>>;
+  /** Key of the chosen voice in src/config/voices.ts (applies to every language). */
+  voiceId: string;
 }
 
 export const DEFAULT_SETTINGS: StoredSettings = {
   masterEnabled: true,
   languageBySite: {},
-  voiceByLanguage: {},
+  voiceId: DEFAULT_VOICE_KEY,
 };
 
 /** What extraction returns from the tab. `text` is already capped at MAX_CHARS. */
@@ -48,6 +50,8 @@ export interface PlayerState {
   languageChosenBy: "detected" | "site";
   /** 0..1, or null while unknown (working, or a voice that sends no word events). */
   progress: number | null;
+  /** The chosen voice's key (src/config/voices.ts); filled in from settings for the popup. */
+  voiceKey: string;
   error?: PlayerError;
 }
 
@@ -58,7 +62,8 @@ export type PlayerCommand =
   | { type: "pause"; tabId: number }
   | { type: "stop"; tabId: number }
   | { type: "setLanguage"; tabId: number; language: SupportedLanguage | "auto" }
-  | { type: "setMaster"; tabId: number; enabled: boolean };
+  | { type: "setMaster"; tabId: number; enabled: boolean }
+  | { type: "setVoice"; tabId: number; voiceKey: string };
 
 /** Service worker → popup. */
 export interface PlayerUpdate {

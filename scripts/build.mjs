@@ -55,7 +55,18 @@ await build({
   logLevel: "warning",
 });
 
+// Offscreen audio player for the Inworld voice.
+await build({
+  entryPoints: { "offscreen/offscreen": "src/offscreen/offscreen.ts" },
+  outdir: "dist",
+  bundle: true,
+  format: "iife",
+  target: "chrome120",
+  logLevel: "warning",
+});
+
 cpSync("src/popup/popup.html", "dist/popup/popup.html");
+cpSync("src/offscreen/offscreen.html", "dist/offscreen/offscreen.html");
 cpSync("src/manifest.json", "dist/manifest.json");
 cpSync("src/icons", "dist/icons", { recursive: true, filter: (src) => !src.endsWith(".svg") });
 console.log("built dist/");

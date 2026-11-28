@@ -6,7 +6,11 @@ import type { SupportedLanguage } from "../config/languages";
 import { detectLanguage } from "../language/detect";
 import { getSettings, updateSettings } from "../shared/settings";
 import type { ExtractedPage, PlayerCommand, PlayerError, PlayerState } from "../shared/types";
-import * as voice from "../voice/browser";
+import { VOICE_PROVIDER } from "../config/constants";
+import { voiceByKey } from "../config/voices";
+import { browserProvider } from "../voice/browser";
+import { inworldProvider } from "../voice/inworld";
+import type { VoiceProvider } from "../voice/provider";
 import { setLookEverywhere } from "./icon-state";
 import {
   EMPTY_STATE,
@@ -26,6 +30,9 @@ let generation = 0;
 /** True while an utterance started by this worker instance exists (playing or natively paused). */
 let utteranceAlive = false;
 
+/** The active voice provider: free Chrome voice while building, Inworld for the demo. */
+const voice: VoiceProvider = VOICE_PROVIDER === "inworld" ? inworldProvider : browserProvider;
+
 setViewFor(viewFor);
 
 export async function handleCommand(command: PlayerCommand): Promise<void> {
@@ -43,6 +50,8 @@ export async function handleCommand(command: PlayerCommand): Promise<void> {
       return setLanguage(command.tabId, command.language);
     case "setMaster":
       return setMaster(command.enabled);
+    case "setVoice":
+      return setVoice(command.tabId, command.voiceKey);
   }
 }
 
@@ -90,22 +99,24 @@ async function startRead(tabId: number): Promise<void> {
   // Future translate step goes here (FLAGS.TRANSLATION); not built.
 
   await commit({ ...withPage, language, languageChosenBy: siteChoice ? "site" : "detected" });
-  speakFrom({ text: page.text, language, offset: 0, charIndex: 0 });
+  await speakFrom({ text: page.text, language, offset: 0, charIndex: 0 });
 }
 
 /** Speaks reading.text from reading.offset, reporting progress over the whole text. */
-function speakFrom(context: ReadingContext): void {
+async function speakFrom(context: ReadingContext): Promise<void> {
   const gen = ++generation;
   setReading(context);
+  const chosenVoice = voiceByKey((await getSettings()).voiceId);
+  if (gen !== generation) return; // stopped meanwhile
   utteranceAlive = true;
   const current = () => gen === generation;
   const whole = context.text.length;
 
-  voice.speak(context.text.slice(context.offset), context.language, {
+  voice.speak(context.text.slice(context.offset), context.language, chosenVoice, {
     onStart: () => {
       if (current()) void commit({ ...getState(), status: "playing", error: undefined });
     },
-    onWord: (charIndex) => {
+    onProgress: (charIndex) => {
       if (!current()) return;
       const reading = getReading();
       if (reading) reading.charIndex = context.offset + charIndex;
@@ -142,15 +153,32 @@ async function pause(tabId: number): Promise<void> {
 }
 
 async function resume(): Promise<void> {
-  if (PAUSE_METHOD === "native" && utteranceAlive) {
-    voice.resume();
+  if (PAUSE_METHOD === "native" && utteranceAlive && (await voice.resume())) {
     await commit({ ...getState(), status: "playing" });
     return;
   }
+  return speakFromCurrentSentence({});
+}
+
+/** Speaks again from the start of the sentence being read, optionally in another language. */
+async function speakFromCurrentSentence(change: { language?: SupportedLanguage }): Promise<void> {
   const reading = getReading();
   if (!reading) return startRead(getState().tabId!);
+  await silence();
   const from = sentenceStart(reading.text, reading.charIndex);
-  speakFrom({ ...reading, offset: from, charIndex: from });
+  await speakFrom({ ...reading, ...change, offset: from, charIndex: from });
+}
+
+/** Saves the voice for every language; a read in progress continues from its sentence in it. */
+async function setVoice(tabId: number, voiceKey: string): Promise<void> {
+  await updateSettings({ voiceId: voiceByKey(voiceKey).key });
+  const state = getState();
+  if (state.tabId !== tabId) return; // the popup re-renders with the new voice
+  if (state.status === "playing" || state.status === "paused") {
+    await commit({ ...state, status: "working", progress: state.progress });
+    return speakFromCurrentSentence({});
+  }
+  if (state.status === "working") return startRead(tabId);
 }
 
 async function stop(tabId: number): Promise<void> {
@@ -180,6 +208,11 @@ async function setLanguage(tabId: number, language: SupportedLanguage | "auto"):
     await updateSettings({ languageBySite });
   }
   if (state.tabId !== tabId) return; // the popup re-renders from the saved choice
+  if ((state.status === "playing" || state.status === "paused") && getReading() && language !== "auto") {
+    // Same text, new language: continue from the current sentence.
+    await commit({ ...state, status: "working", language, languageChosenBy: "site" });
+    return speakFromCurrentSentence({ language });
+  }
   if (["working", "playing", "paused"].includes(state.status)) return startRead(tabId);
   // Finished or failed read on this tab: show the new choice without reading again.
   const chosen = language === "auto" ? null : language;
@@ -203,7 +236,8 @@ async function setMaster(enabled: boolean): Promise<void> {
 async function viewFor(tabId: number): Promise<PlayerState> {
   const settings = await getSettings();
   const state = getState();
-  const view = state.tabId === tabId && state.status !== "idle" ? state : await idleStateFor(tabId);
+  const base = state.tabId === tabId && state.status !== "idle" ? state : await idleStateFor(tabId);
+  const view = { ...base, voiceKey: voiceByKey(settings.voiceId).key };
   if (!settings.masterEnabled) return { ...view, status: "off", progress: 0, error: undefined };
   return view;
 }

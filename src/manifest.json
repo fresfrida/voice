@@ -27,7 +27,8 @@
     "activeTab",
     "scripting",
     "storage",
-    "tts"
+    "tts",
+    "offscreen"
   ],
   "commands": {
     "toggle-playback": {
@@ -37,5 +38,8 @@
       },
       "description": "Play or pause reading this page"
     }
-  }
+  },
+  "host_permissions": [
+    "https://api.inworld.ai/*"
+  ]
 }
