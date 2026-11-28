@@ -29,6 +29,16 @@ await build({
   logLevel: "warning",
 });
 
+// Injected into the clicked tab with chrome.scripting.executeScript: a classic script, not a module.
+await build({
+  entryPoints: { "extraction/inject": "src/extraction/inject.ts" },
+  outdir: "dist",
+  bundle: true,
+  format: "iife",
+  target: "chrome120",
+  logLevel: "warning",
+});
+
 cpSync("src/manifest.json", "dist/manifest.json");
 cpSync("src/icons", "dist/icons", { recursive: true, filter: (src) => !src.endsWith(".svg") });
 console.log("built dist/");

@@ -11,3 +11,17 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   languageBySite: {},
   voiceByLanguage: {},
 };
+
+/** What extraction returns from the tab. `text` is already capped at MAX_CHARS. */
+export interface ExtractedPage {
+  text: string;
+  title: string;
+  htmlLang: string;
+  url: string;
+}
+
+export interface DetectedLanguage {
+  code: SupportedLanguage | "unsupported";
+  /** False when the text gave only a weak signal; the best guess is still read (DECISIONS 9). */
+  sure: boolean;
+}
