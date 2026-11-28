@@ -94,7 +94,7 @@ from a stopped or replaced utterance change nothing.
 | `src/language/` | `detectLanguage(text, htmlLang): DetectedLanguage` | pure, no I/O |
 | `src/voice/` | `provider.ts`: `VoiceProvider` with `speak(text, lang, voice, events)`, `pause`, `resume`, `stop`; events start, progress (character index), end, interrupted, error. `browser.ts` (`chrome.tts`, applies the voice's `browser` pitch/rate) and `inworld.ts` | the only files that produce sound; `inworld.ts` is the only file that knows Inworld |
 | `src/offscreen/` | messages `play` (base64, start time) / `pause` / `resume` / `stop` (`src/shared/offscreen-messages.ts`); reports `playing`, `time`, `ended`, `error` | MP3 playback only |
-| `src/config/voices.ts` | `VOICES` (8 entries: key, label, group, designPrompt, inworldVoiceId, browser preset), `DEFAULT_VOICE_KEY = "reporter-f"`, `voiceByKey` | the one voice list |
+| `src/config/voices.ts` | `VOICES` (8 entries: key, label, group, designPrompt, inworldVoiceId, browser preset), `DEFAULT_VOICE_KEY = "podcaster-f"`, `voiceByKey` | the one voice list |
 | `src/background/` | the orchestrator (player commands), `player-state.ts` (the one state, storage, port broadcast), icon state | chains the steps; checks flags and master switch |
 | `src/popup/` | `view.ts` renders `PlayerState` (no Chrome calls); `popup.ts` wires the port; `components/` (icon button, status line, language select, switch) | presentation only; values from `src/ui/tokens.css`, strings from `src/ui/tokens.ts` |
 | `src/config/` | `flags.ts`, `languages.ts` (the one language list, with voices), `constants.ts` (incl. `VOICE_PROVIDER`) | values only, no logic |

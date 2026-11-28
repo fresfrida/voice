@@ -24,11 +24,12 @@ worker (saved in `storage.session`, pushed to the popup over a port). No right-c
 Brief 04: tables and footnote markers are skipped, the player's status text
 sits on one fixed line, and the Indonesian demo page is pinned in plan/hackathon.md. Brief 05:
 Tamil and Malay added (Singapore's four official languages plus Indonesian), with Malay told
-apart from Indonesian; Tamil and Malay demo pages pinned. Brief 06 (in progress): ElevenLabs
+apart from Indonesian; Tamil and Malay demo pages pinned. Brief 06: ElevenLabs
 removed; Inworld provider with offscreen playback (pause/resume, resume after the document
 closes, restart from the sentence after a worker restart, voice and language changes mid-read);
-voice picker with 8 voices (`src/config/voices.ts`). The 8 Inworld voices are NOT created yet:
-the current key is read-only for voices. `VOICE_PROVIDER` is still `"browser"` until they exist.
+voice picker with 8 voices (`src/config/voices.ts`), all designed and published in the Owner's
+Inworld workspace (ids in `voices.ts`, previews in the advisor folder). `VOICE_PROVIDER` is
+`"inworld"`; set it to `"browser"` to build and test for free.
 Audio is heard by the Owner, not the Coder.
 
 ## Commands

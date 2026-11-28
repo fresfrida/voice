@@ -59,7 +59,7 @@ switch, inline SVG icons (no emoji, no icon font), reduced motion respected.
 ## Voice picker (brief 06, TENTATIVE copy)
 
 Below Language: "Voice", then two labelled rows, "Fun" (Bouncy, Grumpy, Robot, Pup) and
-"Natural" (Reporter F, Gentle F, Reporter M, Gentle M). Four chips per row in an equal grid,
+"Natural" (Podcaster F, Gentle F, Podcaster M, Gentle M; the Owner renamed the reporters to podcasters). Four chips per row in an equal grid,
 each at least 44 px tall, 12 px text; the selected chip is filled ink with white text, the
 others outlined. One radiogroup: arrow keys move and select, roving tab stop. One tap saves the
 voice for every language; while reading it continues from the current sentence in the new
