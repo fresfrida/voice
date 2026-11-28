@@ -3,7 +3,7 @@
 
 /** Service worker → offscreen document. */
 /** A playback effect applied in the offscreen document; null plays the audio dry. */
-export type OffscreenEffect = "robot" | null;
+export type OffscreenEffect = "robot" | "kids" | null;
 
 export type OffscreenCommand =
   | { target: "offscreen"; type: "play"; id: number; audio: string; startAt: number; rate: number; effect: OffscreenEffect }

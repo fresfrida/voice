@@ -82,6 +82,10 @@ function writeVoiceIds(voiceKey, voiceIds) {
 
 let designed = 0;
 for (const voice of await loadVoices()) {
+  if (!voice.designPrompt) {
+    console.log(`${voice.key}: system voice ${voice.inworldVoiceId}, nothing to design`);
+    continue;
+  }
   if (voice.inworldVoiceId) {
     console.log(`${voice.key}: already ${voice.inworldVoiceId}, skipped`);
     continue;
