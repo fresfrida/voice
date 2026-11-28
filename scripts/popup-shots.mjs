@@ -36,6 +36,7 @@ const STATES = {
   off: { ...base, status: "off", language: null },
   "site-choice": { ...base, status: "playing", progress: 0.1, language: "en", languageChosenBy: "site" },
   "playing-robot": { ...base, status: "playing", progress: 0.42, voiceKey: "robot", speed: 1.5 },
+  switching: { ...base, status: "working", progress: 0.3, voiceKey: "rapper", pendingVoice: "rapper" },
 };
 
 function installStub(state) {
