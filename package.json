@@ -1,0 +1,32 @@
+{
+  "name": "voice",
+  "version": "0.1.0",
+  "description": "Chrome extension that reads a page aloud in its own language",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node scripts/build.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fresfrida/voice.git"
+  },
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/fresfrida/voice/issues"
+  },
+  "homepage": "https://github.com/fresfrida/voice#readme",
+  "devDependencies": {
+    "@types/chrome": "^0.3.9",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0"
+  },
+  "private": true
+}
