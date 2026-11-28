@@ -9,6 +9,13 @@ export interface VoiceEntry {
   designPrompt: string;
   /** Filled in by scripts/create-voices.mjs after the voice is published in Inworld. */
   inworldVoiceId: string;
+  /**
+   * Redesigned voices: all published samples (1, 2, 3). To pick another sample, copy its id
+   * into inworldVoiceId.
+   */
+  inworldCandidates?: string[];
+  /** A playback effect applied in the offscreen document (Inworld voice only). */
+  effect?: "robot";
   /** A rough feel for the free Chrome dev voice. */
   browser: { pitch: number; rate: number };
 }
@@ -18,33 +25,38 @@ export const VOICES: VoiceEntry[] = [
     key: "bouncy-toon",
     label: "Bouncy",
     group: "fun",
-    designPrompt: "An original, energetic cartoon character: fast, bouncy, cheeky and playful, bright mid-high pitch, quick comic timing. Not an imitation of any existing character or actor.",
-    inworldVoiceId: "nifty-flute-1911__design-voice-19ab541f",
-    browser: { pitch: 1.6, rate: 1.2 },
+    designPrompt: "An original, over-the-top cartoon character voice: very high-pitched, squeaky and springy, exaggerated and zany, rapid comic delivery with big pitch jumps, like a classic animated short. Not an imitation of any existing character or actor.",
+    inworldVoiceId: "",
+    inworldCandidates: [],
+    browser: { pitch: 1.8, rate: 1.25 },
   },
   {
-    key: "grumpy-toon",
-    label: "Grumpy",
+    key: "scary",
+    label: "Scary",
     group: "fun",
-    designPrompt: "An original cartoon character: a comically grumpy, sputtering, exasperated voice with big indignant reactions, mid pitch, fast bursts. Not an imitation of any existing character or actor.",
-    inworldVoiceId: "nifty-flute-1911__design-voice-24566b37",
-    browser: { pitch: 0.9, rate: 1.15 },
+    designPrompt: "An original horror-film narrator: a deep, slow, low, raspy, menacing whisper-growl, ominous pauses, chilling and unsettling. Not an imitation of any existing character or actor.",
+    inworldVoiceId: "",
+    inworldCandidates: [],
+    browser: { pitch: 0.4, rate: 0.8 },
   },
   {
     key: "robot",
     label: "Robot",
     group: "fun",
-    designPrompt: "An original giant robot: deep, booming, metallic and mechanical, slow and commanding, with a slight synthetic resonance. Not an imitation of any existing character or actor.",
-    inworldVoiceId: "nifty-flute-1911__design-voice-c6ff8e27",
+    designPrompt: "An original robot: flat, monotone, perfectly even mechanical pacing, clipped syllables, cold and emotionless, synthetic and metallic. Not an imitation of any existing character or actor.",
+    inworldVoiceId: "",
+    inworldCandidates: [],
+    effect: "robot",
     browser: { pitch: 0.5, rate: 0.85 },
   },
   {
-    key: "goofy-pup",
-    label: "Pup",
+    key: "rapper",
+    label: "Rapper",
     group: "fun",
-    designPrompt: "An original cartoon dog-like character: warm, silly, a little nervous and easily startled, slightly raspy, friendly and goofy. Not an imitation of any existing character or actor.",
-    inworldVoiceId: "nifty-flute-1911__design-voice-245d478d",
-    browser: { pitch: 1.3, rate: 1.05 },
+    designPrompt: "An original hip-hop MC: confident, rhythmic, punchy delivery with swagger and bounce, crisp consonants, energetic flow. Not an imitation of any real artist.",
+    inworldVoiceId: "",
+    inworldCandidates: [],
+    browser: { pitch: 1.1, rate: 1.2 },
   },
   {
     key: "podcaster-f",

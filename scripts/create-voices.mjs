@@ -65,11 +65,19 @@ async function loadVoices() {
   return (await import(`${pathToFileURL(outfile).href}?${Date.now()}`)).VOICES;
 }
 
-function writeVoiceId(voiceKey, voiceId) {
+/** Voices still to design get 3 samples; all 3 are published so the Owner can pick one. */
+const SAMPLES = 3;
+const PREVIEW_BY_KEY = {
+  robot: "Greetings. System report. The city park contains flowers. Many humans are walking. End of report. Processing complete.",
+  scary: "Listen closely. The park is quiet tonight. The flowers do not move. And something is waiting, there, in the dark.",
+  rapper: "Yo, check it, today's news is fresh, the park's in bloom and the city's blessed, families rolling out with the sun on the street, flowers on the corner, now that's the beat.",
+};
+
+function writeVoiceIds(voiceKey, voiceIds) {
   const source = readFileSync(VOICES_FILE, "utf8");
-  const pattern = new RegExp(`(key: "${voiceKey}",[\\s\\S]*?inworldVoiceId: )""`);
-  if (!pattern.test(source)) throw new Error(`could not find an empty inworldVoiceId for ${voiceKey}`);
-  writeFileSync(VOICES_FILE, source.replace(pattern, `$1${JSON.stringify(voiceId)}`));
+  const pattern = new RegExp(`(key: "${voiceKey}",[\\s\\S]*?inworldVoiceId: )""(,\\s*inworldCandidates: )\\[\\]`);
+  if (!pattern.test(source)) throw new Error(`could not find empty inworldVoiceId and inworldCandidates for ${voiceKey}`);
+  writeFileSync(VOICES_FILE, source.replace(pattern, `$1${JSON.stringify(voiceIds[0])}$2${JSON.stringify(voiceIds)}`));
 }
 
 let designed = 0;
@@ -82,21 +90,24 @@ for (const voice of await loadVoices()) {
   designed++;
   const design = await call("/voices/v1/voices:design", {
     designPrompt: voice.designPrompt,
-    previewText: PREVIEW_TEXT[voice.group],
+    previewText: PREVIEW_BY_KEY[voice.key] ?? PREVIEW_TEXT[voice.group],
     languageCode: "en-US",
-    voiceDesignConfig: { numberOfSamples: 1 },
+    voiceDesignConfig: { numberOfSamples: SAMPLES },
   });
-  const preview = design.previewVoices?.[0];
-  if (!preview?.voiceId) throw new Error(`${voice.key}: design returned no preview`);
-  writeFileSync(join(outDir, `${voice.key}.wav`), Buffer.from(preview.previewAudio ?? "", "base64")); // previews come back as WAV
-  const published = await call(`/voices/v1/voices/${encodeURIComponent(preview.voiceId)}:publish`, {
-    displayName: `Voice ${voice.label}`,
-    description: voice.designPrompt,
-    tags: ["voice-hackathon"],
-  });
-  const voiceId = published.voiceId ?? preview.voiceId;
-  writeVoiceId(voice.key, voiceId);
-  console.log(`${voice.key}: ${voiceId} (preview saved)`);
+  const previews = design.previewVoices ?? [];
+  if (previews.length === 0) throw new Error(`${voice.key}: design returned no preview`);
+  const ids = [];
+  for (const [index, preview] of previews.entries()) {
+    writeFileSync(join(outDir, `${voice.key}-${index + 1}.wav`), Buffer.from(preview.previewAudio ?? "", "base64")); // previews come back as WAV
+    const published = await call(`/voices/v1/voices/${encodeURIComponent(preview.voiceId)}:publish`, {
+      displayName: `Voice ${voice.label} ${index + 1}`,
+      description: voice.designPrompt,
+      tags: ["voice-hackathon"],
+    });
+    ids.push(published.voiceId ?? preview.voiceId);
+  }
+  writeVoiceIds(voice.key, ids);
+  console.log(`${voice.key}: ${ids.join(", ")} (${previews.length} previews saved; sample 1 in use)`);
 }
 
 const voices = await loadVoices();
