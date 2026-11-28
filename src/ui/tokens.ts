@@ -1,4 +1,5 @@
 // Badge colours and every user-facing string (docs/DESIGN.md). Copy is TENTATIVE.
+// CSS values (colours, type, spacing, radius) live in tokens.css.
 export const BADGE_COLORS = {
   working: "#B45309",
   speaking: "#0F766E",
@@ -15,19 +16,20 @@ export const BADGE_TEXT = {
 } as const;
 
 export const TOOLTIPS = {
-  idle: "Voice: click to read this page aloud",
+  idle: "Voice: open the player to read this page aloud",
   working: "Voice: getting the page ready…",
   speaking: (nativeName: string, englishName: string, providerLabel: string) =>
-    `Voice: reading in ${nativeName} · ${englishName}, read aloud by ${providerLabel}. Click to stop.`,
-  unknownLanguage: "Voice: can't tell this page's language. Right-click the icon > Read as.",
-  error: (reason: string) => `Voice: ${reason}. Click to try again.`,
-  off: "Voice is off: no audio, no API calls. Right-click > Voice on.",
+    `Voice: reading in ${nativeName} · ${englishName}, read aloud by ${providerLabel}.`,
+  unknownLanguage: "Voice: can't tell this page's language. Pick one in the player.",
+  error: (reason: string) => `Voice: ${reason}. Open the player to try again.`,
+  off: "Voice is off: no audio, no API calls. Switch it on in the player.",
 } as const;
 
-/** Short reasons shown in the error tooltip ("Voice: <reason>. Click to try again."). */
+/** Short reasons for each error kind, shown in the player and the error tooltip. */
 export const ERROR_REASONS = {
   noText: "No readable text on this page",
   cannotRead: "Can't read this kind of page",
+  unknownLanguage: "Can't tell this page's language. Pick one below",
   speechFailed: "The voice could not speak",
 } as const;
 
@@ -36,6 +38,27 @@ export const PROVIDER_LABELS = {
   elevenlabs: "ElevenLabs",
 } as const;
 
-export const MENU_TITLES = {
-  masterSwitch: "Voice on",
+/** Popup player copy. */
+export const PLAYER_TEXT = {
+  appName: "Voice",
+  status: {
+    idle: "Ready",
+    working: "Getting the page ready…",
+    playing: "Speaking",
+    paused: "Paused",
+    ended: "Finished. Play again",
+    off: "Voice is off: no audio, no API calls",
+  },
+  untitledPage: "This page",
+  play: "Play",
+  pause: "Pause",
+  stop: "Stop",
+  languageLabel: "Language",
+  autoLanguage: "Auto (detect)",
+  detectedSuffix: "(detected)",
+  switchLabel: "Voice on",
+  switchOn: "On",
+  switchOff: "Off",
+  providerPrefix: "read aloud by ",
+  progressLabel: "Reading progress",
 } as const;

@@ -1,6 +1,7 @@
 import { VOICE_PROVIDER } from "../config/constants";
 import { LANGUAGES, type SupportedLanguage } from "../config/languages";
-import { BADGE_COLORS, BADGE_TEXT, PROVIDER_LABELS, TOOLTIPS } from "../ui/tokens";
+import type { PlayerState } from "../shared/types";
+import { BADGE_COLORS, BADGE_TEXT, ERROR_REASONS, PROVIDER_LABELS, TOOLTIPS } from "../ui/tokens";
 
 export type IconState =
   | { kind: "idle" }
@@ -62,4 +63,23 @@ export async function setLookEverywhere(masterEnabled: boolean): Promise<void> {
   await setIconState(null, look);
   const tabs = await chrome.tabs.query({});
   await Promise.all(tabs.map((tab) => (tab.id === undefined ? undefined : setIconState(tab.id, look))));
+}
+
+/** The badge for the player's tab, driven only by PlayerState. */
+export function iconStateFor(state: PlayerState, masterEnabled: boolean): IconState {
+  if (!masterEnabled) return { kind: "off" };
+  switch (state.status) {
+    case "working":
+      return { kind: "working" };
+    case "playing":
+    case "paused":
+      return state.language ? { kind: "speaking", language: state.language } : { kind: "working" };
+    case "error":
+      if (state.error?.kind === "unknownLanguage") return { kind: "unknownLanguage" };
+      return { kind: "error", reason: ERROR_REASONS[state.error?.kind ?? "speechFailed"] };
+    case "idle":
+    case "ended":
+    case "off":
+      return globalLook(masterEnabled);
+  }
 }

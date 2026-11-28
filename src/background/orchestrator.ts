@@ -1,84 +1,248 @@
-// The one place the pipeline steps are chained: extract → language → [translate: future] → voice.
+// Player commands, and the one place the pipeline steps are chained:
+// extract → language → [translate: future] → voice.
 import { FLAGS } from "../config/flags";
+import { PAUSE_METHOD } from "../config/constants";
 import type { SupportedLanguage } from "../config/languages";
 import { detectLanguage } from "../language/detect";
-import { getSettings } from "../shared/settings";
-import type { DetectedLanguage, ExtractedPage } from "../shared/types";
-import { ERROR_REASONS } from "../ui/tokens";
+import { getSettings, updateSettings } from "../shared/settings";
+import type { ExtractedPage, PlayerCommand, PlayerError, PlayerState } from "../shared/types";
 import * as voice from "../voice/browser";
-import { globalLook, setIconState } from "./icon-state";
+import { setLookEverywhere } from "./icon-state";
+import {
+  EMPTY_STATE,
+  commit,
+  getReading,
+  getState,
+  ready,
+  setReading,
+  setViewFor,
+  type ReadingContext,
+} from "./player-state";
 
-/** The tab being read, or null. chrome.tts is global, so only one tab reads at a time. */
-let readingTabId: number | null = null;
-/** Bumped on every start and stop, so late events from a stopped read are ignored. */
-let readGeneration = 0;
+const SENTENCE_END = /[。！？.!?]/g;
 
-export async function toggleRead(tab: chrome.tabs.Tab): Promise<void> {
-  const tabId = tab.id;
-  if (tabId === undefined) return;
-  if (readingTabId === tabId) {
-    await stopReading();
-    return;
+/** Bumped on every start, pause-by-restart and stop, so late events of an old utterance are ignored. */
+let generation = 0;
+/** True while an utterance started by this worker instance exists (playing or natively paused). */
+let utteranceAlive = false;
+
+setViewFor(viewFor);
+
+export async function handleCommand(command: PlayerCommand): Promise<void> {
+  await ready;
+  switch (command.type) {
+    case "getState":
+      return; // the caller already registered the port; broadcast happens below
+    case "play":
+      return play(command.tabId);
+    case "pause":
+      return pause(command.tabId);
+    case "stop":
+      return stop(command.tabId);
+    case "setLanguage":
+      return setLanguage(command.tabId, command.language);
+    case "setMaster":
+      return setMaster(command.enabled);
   }
-  await stopReading();
+}
 
+/** Keyboard shortcut: pause if this tab is playing, else play (start or resume). */
+export async function togglePlayback(tabId: number): Promise<void> {
+  await ready;
+  const state = getState();
+  if (state.tabId === tabId && state.status === "playing") return pause(tabId);
+  return play(tabId);
+}
+
+async function play(tabId: number): Promise<void> {
+  const state = getState();
+  if (state.tabId === tabId) {
+    if (state.status === "paused") return resume();
+    if (state.status === "playing" || state.status === "working") return;
+  }
+  return startRead(tabId);
+}
+
+async function startRead(tabId: number): Promise<void> {
+  await silence();
   const settings = await getSettings();
   if (!FLAGS.HEAR || !settings.masterEnabled) {
-    await setIconState(tabId, { kind: "off" });
+    await commit({ ...(await idleStateFor(tabId)), status: "off" });
     return;
   }
 
-  const generation = ++readGeneration;
-  readingTabId = tabId;
-  await setIconState(tabId, { kind: "working" });
+  const gen = generation;
+  const base = await idleStateFor(tabId);
+  await commit({ ...base, status: "working", progress: null });
 
   const page = await extractFromTab(tabId);
-  if (generation !== readGeneration) return; // stopped while extracting
-  if (page === null) return fail(tabId, ERROR_REASONS.cannotRead);
-  if (!page.text) return fail(tabId, ERROR_REASONS.noText);
+  if (gen !== generation) return; // stopped while extracting
+  if (page === null) return fail(base, { kind: "cannotRead" });
+  if (!page.text) return fail(base, { kind: "noText" });
 
-  const language = chooseLanguage(page, settings.languageBySite);
-  if (language.code === "unsupported") {
-    readingTabId = null;
-    await setIconState(tabId, { kind: "unknownLanguage" });
-    return;
-  }
-  const code = language.code;
+  const hostname = safeHostname(page.url);
+  const siteChoice = (await getSettings()).languageBySite[hostname];
+  const detected = siteChoice ? null : detectLanguage(page.text, page.htmlLang);
+  const withPage: PlayerState = { ...base, status: "working", progress: null, title: page.title || base.title, hostname: hostname || base.hostname };
+  if (detected?.code === "unsupported") return fail(withPage, { kind: "unknownLanguage" });
+  const language = siteChoice ?? (detected!.code as SupportedLanguage);
 
   // Future translate step goes here (FLAGS.TRANSLATION); not built.
 
-  voice.speak(page.text, code, {
+  await commit({ ...withPage, language, languageChosenBy: siteChoice ? "site" : "detected" });
+  speakFrom({ text: page.text, language, offset: 0, charIndex: 0 });
+}
+
+/** Speaks reading.text from reading.offset, reporting progress over the whole text. */
+function speakFrom(context: ReadingContext): void {
+  const gen = ++generation;
+  setReading(context);
+  utteranceAlive = true;
+  const current = () => gen === generation;
+  const whole = context.text.length;
+
+  voice.speak(context.text.slice(context.offset), context.language, {
     onStart: () => {
-      if (generation === readGeneration) void setIconState(tabId, { kind: "speaking", language: code });
+      if (current()) void commit({ ...getState(), status: "playing", error: undefined });
+    },
+    onWord: (charIndex) => {
+      if (!current()) return;
+      const reading = getReading();
+      if (reading) reading.charIndex = context.offset + charIndex;
+      void commit({ ...getState(), progress: (context.offset + charIndex) / whole });
     },
     onEnd: () => {
-      if (generation === readGeneration) void finish(tabId);
+      if (!current()) return;
+      utteranceAlive = false;
+      setReading(null);
+      void commit({ ...getState(), status: "ended", progress: 1 });
+    },
+    onInterrupted: () => {
+      if (!current()) return;
+      utteranceAlive = false;
+      void commit({ ...getState(), status: "idle", progress: 0 });
     },
     onError: (message) => {
-      if (generation === readGeneration) void fail(tabId, `${ERROR_REASONS.speechFailed} (${message})`);
+      if (!current()) return;
+      utteranceAlive = false;
+      void commit({ ...getState(), status: "error", error: { kind: "speechFailed", detail: message } });
     },
   });
 }
 
-/** Stops any read in progress and puts that tab back to the global look. */
-export async function stopReading(): Promise<void> {
-  readGeneration++;
-  voice.stop();
-  const tabId = readingTabId;
-  readingTabId = null;
-  if (tabId !== null) await restoreLook(tabId);
+async function pause(tabId: number): Promise<void> {
+  const state = getState();
+  if (state.tabId !== tabId || state.status !== "playing") return;
+  if (PAUSE_METHOD === "native" && utteranceAlive) {
+    voice.pause();
+  } else {
+    await silence(); // resume() speaks again from the sentence start
+  }
+  await commit({ ...getState(), status: "paused" });
 }
 
-/** Stops only if this tab is the one being read (navigation, tab closed). */
+async function resume(): Promise<void> {
+  if (PAUSE_METHOD === "native" && utteranceAlive) {
+    voice.resume();
+    await commit({ ...getState(), status: "playing" });
+    return;
+  }
+  const reading = getReading();
+  if (!reading) return startRead(getState().tabId!);
+  const from = sentenceStart(reading.text, reading.charIndex);
+  speakFrom({ ...reading, offset: from, charIndex: from });
+}
+
+async function stop(tabId: number): Promise<void> {
+  const state = getState();
+  if (state.tabId !== tabId) return;
+  await silence();
+  setReading(null);
+  await commit({ ...state, status: "idle", progress: 0, error: undefined });
+}
+
+/** Navigation or tab close: stop if this tab is the one being read. */
 export async function stopIfReading(tabId: number): Promise<void> {
-  if (readingTabId === tabId) await stopReading();
+  await ready;
+  if (getState().tabId !== tabId) return;
+  await silence();
+  setReading(null);
+  await commit(EMPTY_STATE);
 }
 
-function chooseLanguage(page: ExtractedPage, languageBySite: Record<string, SupportedLanguage>): DetectedLanguage {
-  const hostname = safeHostname(page.url);
-  const chosen = hostname ? languageBySite[hostname] : undefined;
-  if (chosen) return { code: chosen, sure: true };
-  return detectLanguage(page.text, page.htmlLang);
+async function setLanguage(tabId: number, language: SupportedLanguage | "auto"): Promise<void> {
+  const state = getState();
+  const hostname = state.tabId === tabId && state.hostname ? state.hostname : (await tabInfo(tabId)).hostname;
+  if (hostname) {
+    const languageBySite = { ...(await getSettings()).languageBySite };
+    if (language === "auto") delete languageBySite[hostname];
+    else languageBySite[hostname] = language;
+    await updateSettings({ languageBySite });
+  }
+  if (state.tabId !== tabId) return; // the popup re-renders from the saved choice
+  if (["working", "playing", "paused"].includes(state.status)) return startRead(tabId);
+  // Finished or failed read on this tab: show the new choice without reading again.
+  const chosen = language === "auto" ? null : language;
+  const shown = chosen ?? (state.languageChosenBy === "detected" ? state.language : null);
+  await commit({ ...state, language: shown, languageChosenBy: chosen ? "site" : "detected" });
+}
+
+async function setMaster(enabled: boolean): Promise<void> {
+  if (!enabled) {
+    await silence();
+    setReading(null);
+  }
+  await updateSettings({ masterEnabled: enabled });
+  await setLookEverywhere(enabled);
+  const state = getState();
+  const wasReading = ["working", "playing", "paused", "off"].includes(state.status);
+  await commit(wasReading ? { ...state, status: "idle", progress: 0 } : state);
+}
+
+/** How a popup on `tabId` sees the player. */
+async function viewFor(tabId: number): Promise<PlayerState> {
+  const settings = await getSettings();
+  const state = getState();
+  const view = state.tabId === tabId && state.status !== "idle" ? state : await idleStateFor(tabId);
+  if (!settings.masterEnabled) return { ...view, status: "off", progress: 0, error: undefined };
+  return view;
+}
+
+/** A ready state for a tab: its title and host, and the site's saved language if any. */
+async function idleStateFor(tabId: number): Promise<PlayerState> {
+  const { title, hostname } = await tabInfo(tabId);
+  const siteChoice = hostname ? (await getSettings()).languageBySite[hostname] : undefined;
+  const state = getState();
+  const sameTab = state.tabId === tabId;
+  return {
+    ...EMPTY_STATE,
+    tabId,
+    title: title || (sameTab ? state.title : ""),
+    hostname: hostname || (sameTab ? state.hostname : ""),
+    language: siteChoice ?? null,
+    languageChosenBy: siteChoice ? "site" : "detected",
+  };
+}
+
+/** Title and host of a tab. Readable because opening the popup or the shortcut grants activeTab. */
+async function tabInfo(tabId: number): Promise<{ title: string; hostname: string }> {
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    return { title: tab.title ?? "", hostname: safeHostname(tab.url ?? "") };
+  } catch {
+    return { title: "", hostname: "" };
+  }
+}
+
+/** Stops any sound and invalidates every pending event and extraction. */
+async function silence(): Promise<void> {
+  generation++;
+  utteranceAlive = false;
+  voice.stop();
+}
+
+async function fail(state: PlayerState, error: PlayerError): Promise<void> {
+  await commit({ ...state, status: "error", progress: 0, error });
 }
 
 /** Injects extraction into the tab. Returns null when Chrome refuses (chrome://, Web Store, PDF viewer). */
@@ -101,23 +265,11 @@ async function extractFromTab(tabId: number): Promise<ExtractedPage | null> {
   }
 }
 
-async function finish(tabId: number): Promise<void> {
-  readingTabId = null;
-  await restoreLook(tabId);
-}
-
-async function fail(tabId: number, reason: string): Promise<void> {
-  readingTabId = null;
-  await setIconState(tabId, { kind: "error", reason });
-}
-
-async function restoreLook(tabId: number): Promise<void> {
-  const { masterEnabled } = await getSettings();
-  try {
-    await setIconState(tabId, globalLook(masterEnabled));
-  } catch {
-    // The tab was closed; nothing to restore.
-  }
+/** Index just after the last sentence end before `index` (0 if none). */
+function sentenceStart(text: string, index: number): number {
+  let start = 0;
+  for (const match of text.slice(0, index).matchAll(SENTENCE_END)) start = match.index + 1;
+  return start;
 }
 
 function safeHostname(url: string): string {

@@ -22,5 +22,10 @@
     "service_worker": "background/service-worker.js",
     "type": "module"
   },
-  "permissions": ["activeTab", "scripting", "storage", "tts", "contextMenus"]
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "tts"
+  ]
 }
