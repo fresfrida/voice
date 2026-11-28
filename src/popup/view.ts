@@ -1,6 +1,6 @@
 // Renders the popup from PlayerState. No Chrome calls and no decisions about playback:
 // every button only reports what the user pressed.
-import { VOICE_PROVIDER } from "../config/constants";
+import { SPEEDS, VOICE_PROVIDER, type Speed } from "../config/constants";
 import { VOICES, voiceByKey, type VoiceGroup } from "../config/voices";
 import { LANGUAGES, type SupportedLanguage } from "../config/languages";
 import type { PlayerState } from "../shared/types";
@@ -9,6 +9,7 @@ import { createIconButton } from "./components/icon-button";
 import { ICONS } from "./components/icons";
 import { createLanguageSelect, type SelectOption } from "./components/language-select";
 import { createStatusLine } from "./components/status-line";
+import { createSpeedControl } from "./components/speed-control";
 import { createSwitch } from "./components/switch";
 import { createVoicePicker } from "./components/voice-picker";
 
@@ -19,6 +20,7 @@ export interface ViewHandlers {
   setLanguage(value: SupportedLanguage | "auto"): void;
   setMaster(enabled: boolean): void;
   setVoice(key: string): void;
+  setSpeed(speed: Speed): void;
 }
 
 export interface View {
@@ -55,6 +57,13 @@ export function createView(root: HTMLElement, handlers: ViewHandlers): View {
   });
   controls.append(stop.el, primary.el);
 
+  // Speed sits with the transport controls, as in podcast players.
+  const speed = createSpeedControl(
+    PLAYER_TEXT.speedLabel,
+    SPEEDS.map((value) => ({ value, label: `${value}${PLAYER_TEXT.speedSuffix}` })),
+    (value) => handlers.setSpeed(value as Speed),
+  );
+
   const language = createLanguageSelect(PLAYER_TEXT.languageLabel, (value) =>
     handlers.setLanguage(value as SupportedLanguage | "auto"),
   );
@@ -71,7 +80,7 @@ export function createView(root: HTMLElement, handlers: ViewHandlers): View {
 
   const provider = el("p", "provider");
 
-  root.replaceChildren(header, page, status.el, controls, language.el, voices.el, provider);
+  root.replaceChildren(header, page, status.el, controls, speed.el, language.el, voices.el, provider);
 
   return {
     render(state) {
@@ -95,6 +104,7 @@ export function createView(root: HTMLElement, handlers: ViewHandlers): View {
 
       language.set(languageOptions(state), state.languageChosenBy === "site" && state.language ? state.language : AUTO, off);
       voices.set(state.voiceKey, off);
+      speed.set(state.speed, off);
       provider.textContent = providerLine(state.voiceKey);
       root.dataset.status = state.status;
       root.hidden = false;

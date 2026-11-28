@@ -62,6 +62,9 @@ export const PLAYER_TEXT = {
   providerPrefix: "read aloud by ",
   providerVoiceSeparator: " · ",
   voiceLabel: "Voice",
+  speedLabel: "Speed",
+  /** Speed labels: "0.5×", "0.75×", "1×", "1.5×", "2×". */
+  speedSuffix: "×",
   voiceGroups: { fun: "Fun", natural: "Natural" },
   progressLabel: "Reading progress",
 } as const;

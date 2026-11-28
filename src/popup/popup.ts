@@ -19,6 +19,7 @@ async function main(): Promise<void> {
     setLanguage: (language) => send({ type: "setLanguage", tabId, language }),
     setMaster: (enabled) => send({ type: "setMaster", tabId, enabled }),
     setVoice: (voiceKey) => send({ type: "setVoice", tabId, voiceKey }),
+    setSpeed: (speed) => send({ type: "setSpeed", tabId, speed }),
   });
 
   function connect(): chrome.runtime.Port {
