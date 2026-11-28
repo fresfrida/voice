@@ -3,7 +3,7 @@
 AI Voice Hackathon, Sat 28 Nov 2026. Build block 18:00 to 21:00 SGT, submission 21:00.
 Type: fast, solo. Branching: light (`event/voice` from `main`, one PR into main at the end).
 Spec: `docs/BUILD-PROMPT.md` (the Owner's build prompt, verbatim). Changes the Owner made since
-are in `docs/DECISIONS.md` rows 8 to 10: no popup, best-guess language, free dev voice.
+are in `docs/DECISIONS.md` (popup player, Inworld voices, chunked audio). Current state: `docs/HANDOFF.md`.
 
 ## Pitch (TENTATIVE)
 
@@ -34,7 +34,7 @@ install, open page, click.
 
 ## Design direction
 
-In `docs/DESIGN.md`. No popup: the icon, its badge, tooltip and right-click menu are the whole UI.
+In `docs/DESIGN.md`: a popup player (opens stopped) with voice picker and speed.
 Signature element: the badge shows the language in its own script while speaking.
 
 ## Stack and host
@@ -48,7 +48,7 @@ document. Nothing deployed, no backend. Architecture in `docs/ARCHITECTURE.md`.
 Popup (may return later for Telegram or WhatsApp voice messages; not in the near pipeline),
 translation of any kind (flags exist, code does not), auto-translate while browsing,
 translating typing, sites beyond the 1 to 2 proven ones, backend or proxy, login, pause/resume
-(stop only), word highlighting, streaming audio, runtime voice listing.
+word highlighting, streaming audio, runtime voice listing.
 
 ## Timeline (SGT)
 

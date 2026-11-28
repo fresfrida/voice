@@ -1,5 +1,24 @@
 # Handoff: Voice (page reader)
 
+**Updated 2026-11-28 20:05 SGT for a new Advisor and Coder on another account.**
+- Code: branch `event/voice` at `d610e58` (verified by the Advisor in a clean clone: typecheck,
+  build, `npm audit` 0, no secrets tracked, key absent from git history).
+- Voices now: Fun = Scary, Robot (machine effect), Rapper; Natural = Podcaster F, Girlfriend,
+  Podcaster M, Boyfriend. Kids removed. Owner heard all voices working in Chrome.
+- Open problem (Owner): switching voice is not instant and is confusing. Next Coder prompt:
+  `docs/NEXT-BRIEF.md` (brief 10, also applies the Owner's picks: Podcaster F sample 2,
+  Podcaster M sample 3, Rapper sample 3, Girlfriend/Boyfriend sample 1). Not started.
+- Then: Owner approves `docs/FREEZE-DRAFTS.md` (README, pitch, PR text, all TENTATIVE); a video
+  guide for the video agent is still to be written (Owner asked; not done); Blocker check; PR
+  `event/voice` → `main` only on the Owner's yes. Old unused Inworld voices: delete only on yes.
+- Resume elsewhere: clone the private repo, `git switch event/voice`, create `.env.local` with
+  `INWORLD_API_KEY=<key as the Inworld Portal shows it>` (write access needed only for
+  `scripts/create-voices.mjs`), `npm install && npm run build`, load `dist/` unpacked, press ↻
+  after every build. Briefs 01-10, reports, previews and screenshots are in the Advisor's
+  artifacts folder on the original Mac: `/Users/ff/Desktop/ProjectsAI/ProjectsHackathons/009-voiceAI/advisor`.
+- The sections below are older; where they disagree with this block, this block wins:
+  the key is `INWORLD_API_KEY` (not ElevenLabs), and there is no right-click menu.
+
 ## Purpose
 
 Chrome MV3 extension: click the toolbar icon, the page's main text is read aloud in its own
@@ -47,7 +66,7 @@ Audio is heard by the Owner, not the Coder.
 - Install: `npm install` (Node 24, npm 11). npm holds back esbuild's install script; it is not
   needed, the build works without it.
 - Check and build: `npm run typecheck && npm run build`. The build writes `dist/` and reads
-  `ELEVENLABS_API_KEY` from `.env.local` (prints one warning if it is missing; never the key).
+  `INWORLD_API_KEY` from `.env.local` (prints one warning if it is missing; never the key).
 - Load unpacked: Chrome > `chrome://extensions` > turn on Developer mode > Load unpacked > pick
   the repo's `dist/` folder. After each rebuild, press the reload arrow on the Voice card.
 - Extraction check in real Chrome (dev only, no TTS call): `npm run build && node
@@ -94,13 +113,13 @@ It does not re-read the whole codebase.
 - Repo: `/Users/ff/Desktop/ProjectsAI/ProjectsHackathons/009-voiceAI/voice`, branch
   `event/voice`. Never commit to main; never force-push, reset or rebase. Read but never edit
   `CLAUDE.md`, `plan/` and `docs/` unless a brief says so.
-- Where things are: icon, badge, tooltip and right-click menu in `src/background/`; badge
+- Where things are: player state, orchestration and badge in `src/background/`; popup in `src/popup/`; badge
   colours and all user-facing text in `src/ui/tokens.ts`; types in `src/shared/types.ts`;
   config, flags and `VOICE_PROVIDER` in `src/config/`; voice providers in `src/voice/`.
-- Keys: `ELEVENLABS_API_KEY` in `.env.local` (git-ignored, the Owner creates it). Never print,
+- Keys: `INWORLD_API_KEY` in `.env.local` (git-ignored, the Owner creates it). Never print,
   log or commit it. `dist/` is git-ignored because the bundle contains the key.
 - Checks before every report: `npm run typecheck && npm run build`, then load `dist/` unpacked
   in Chrome and test on the named demo pages.
 - Scratch, screenshots, audio samples, briefs and reports go in the artifacts folder above,
   never the repo. Briefs are `brief-NN-<topic>.md`; reports are `brief-NN-<topic>-report.md`.
-- Last verified state: no commits yet.
+- Last verified state: `d610e58` (clean clone: typecheck, build, audit 0; Coder checks 19/19, 22/22, 24/24). Next brief: `docs/NEXT-BRIEF.md`.
