@@ -5,8 +5,8 @@
 /** Carrier frequency of the ring modulator, in Hz. Around 30–60 Hz sounds metallic, not musical. */
 export const ROBOT_RING_HZ = 50;
 /** How much of the modulated (wet) and original (dry) voice is heard. */
-export const ROBOT_WET_MIX = 0.9;
-export const ROBOT_DRY_MIX = 0.25;
+export const ROBOT_WET_MIX = 0.75;
+export const ROBOT_DRY_MIX = 0.2; // wet + dry stays under full scale (0.95)
 /** Waveshaper drive: higher is harsher. Kept light so speech stays clear. */
 export const ROBOT_DRIVE = 2.5;
 /** Points in the waveshaper curve. */
