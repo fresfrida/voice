@@ -3,7 +3,9 @@
 
 const ROOT_SELECTORS = ["article", "main", '[role="main"]'];
 const BLOCKS = "p, h2, h3, li, blockquote";
-const SKIPPED_ANCESTORS = 'nav, aside, footer, header, figure, figcaption, form, button, [aria-hidden="true"]';
+const SKIPPED_ANCESTORS = 'nav, aside, footer, header, figure, figcaption, form, button, table, [aria-hidden="true"]';
+/** Footnote markers such as "[1]" or "[f]" (Wikipedia's sup.reference, and similar). */
+const FOOTNOTE_MARKER = /^\[[^\]]{1,4}\]$/;
 const NON_TEXT_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"]);
 /** The usual screen-reader-only patterns, normalised (spaces and "px" removed). */
 const HIDDEN_CLIP_PATHS = new Set(["inset(100%)", "inset(50%)"]);
@@ -67,10 +69,17 @@ function visibleTextOf(el: Element, seen: Map<Element, boolean>): string {
     const parent = node.parentElement;
     if (!parent || NON_TEXT_TAGS.has(parent.tagName)) continue;
     if (parent !== el && parent.closest(SKIPPED_ANCESTORS) && !el.closest(SKIPPED_ANCESTORS)) continue;
+    if (isInFootnoteMarker(parent)) continue;
     if (!isChainSeen(parent, el, seen)) continue;
     text += node.textContent ?? "";
   }
   return text.replace(/\s+/g, " ").trim();
+}
+
+function isInFootnoteMarker(el: Element): boolean {
+  const sup = el.closest("sup");
+  if (!sup) return false;
+  return sup.classList.contains("reference") || FOOTNOTE_MARKER.test((sup.textContent ?? "").trim());
 }
 
 /** The text's element and its ancestors up to the block must all be seen. */
