@@ -88,7 +88,7 @@ for (const voice of await loadVoices()) {
   });
   const preview = design.previewVoices?.[0];
   if (!preview?.voiceId) throw new Error(`${voice.key}: design returned no preview`);
-  writeFileSync(join(outDir, `${voice.key}.mp3`), Buffer.from(preview.previewAudio ?? "", "base64"));
+  writeFileSync(join(outDir, `${voice.key}.wav`), Buffer.from(preview.previewAudio ?? "", "base64")); // previews come back as WAV
   const published = await call(`/voices/v1/voices/${encodeURIComponent(preview.voiceId)}:publish`, {
     displayName: `Voice ${voice.label}`,
     description: voice.designPrompt,
