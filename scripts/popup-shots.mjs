@@ -22,6 +22,7 @@ const base = {
   language: "zh",
   languageChosenBy: "detected",
   progress: 0,
+  voiceKey: "reporter-f",
 };
 const STATES = {
   ready: { ...base, status: "idle", language: null },
@@ -33,6 +34,7 @@ const STATES = {
   "cannot-read": { ...base, status: "error", title: "Extensions", hostname: "", language: null, error: { kind: "cannotRead" } },
   off: { ...base, status: "off", language: null },
   "site-choice": { ...base, status: "playing", progress: 0.1, language: "en", languageChosenBy: "site" },
+  "playing-robot": { ...base, status: "playing", progress: 0.42, voiceKey: "robot" },
 };
 
 function installStub(state) {
@@ -57,7 +59,7 @@ try {
   const url = pathToFileURL(resolve("dist/popup/popup.html")).href;
   for (const [name, state] of Object.entries(STATES)) {
     const page = await browser.newPage();
-    await page.setViewport({ width: 360, height: 400, deviceScaleFactor: 2 });
+    await page.setViewport({ width: 360, height: 600, deviceScaleFactor: 2 });
     await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
     await page.evaluateOnNewDocument(installStub, state);
     await page.goto(url);

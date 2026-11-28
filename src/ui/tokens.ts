@@ -60,5 +60,8 @@ export const PLAYER_TEXT = {
   switchOn: "On",
   switchOff: "Off",
   providerPrefix: "read aloud by ",
+  providerVoiceSeparator: " · ",
+  voiceLabel: "Voice",
+  voiceGroups: { fun: "Fun", natural: "Natural" },
   progressLabel: "Reading progress",
 } as const;

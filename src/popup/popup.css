@@ -185,6 +185,36 @@ p, h1 { margin: 0; }
 }
 .field__select:disabled { opacity: var(--disabled-opacity); }
 
+/* Voice picker */
+.voice-picker { display: flex; flex-direction: column; gap: var(--space-8); }
+.voice-picker__group { display: flex; flex-direction: column; gap: var(--space-8); }
+.voice-picker__row { display: flex; flex-direction: column; gap: var(--space-4); }
+.voice-picker__row-label { font-size: var(--font-12); color: var(--color-muted); }
+.voice-picker__chips {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-8);
+}
+.chip {
+  min-height: var(--tap-min);
+  padding: 0 var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-8);
+  background: var(--color-surface);
+  font: inherit;
+  font-size: var(--font-12);
+  color: var(--color-ink);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.chip[aria-checked="true"] {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+  font-weight: var(--weight-semibold);
+}
+.chip:disabled { opacity: var(--disabled-opacity); cursor: default; }
+
 .provider { font-size: var(--font-12); color: var(--color-muted); }
 .player[data-status="off"] .page,
 .player[data-status="off"] .status-line__text { color: var(--color-muted); }
