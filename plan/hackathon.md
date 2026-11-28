@@ -7,18 +7,20 @@ are in `docs/DECISIONS.md` rows 8 to 10: no popup, best-guess language, free dev
 
 ## Pitch (TENTATIVE)
 
-One click, the page speaks, in its own language, voiced by ElevenLabs.
+One click, the page speaks, in its own language, voiced by Inworld. (TENTATIVE)
 For someone reading a page in a language they read but can't easily listen to, with eyes busy
 or tired.
 
 ## Demo script (under 2 minutes, narrated, live)
 
-1. Open a named Chinese news article. Click the Voice icon: the badge turns "中文" and the
-   article body is read in Mandarin by ElevenLabs. Hover the icon: "read aloud by ElevenLabs".
-2. Click the icon again: it stops at once.
-3. Right-click > untick "Voice on": badge "OFF"; clicking does nothing, no API calls.
-4. Bonus: a named Indonesian page, same one click, Indonesian audio.
-5. Bonus: right-click > Read as, to show the override.
+1. Open the BBC 中文 article. Click the Voice icon: the player opens, stopped. Press Play: badge
+   "中文", the article is read in Mandarin by an Inworld voice; the footer says "read aloud by
+   Inworld · Reporter F".
+2. Tap Robot (Fun row) while it reads: it continues from the current sentence in Robot.
+3. Pause, then Play: it picks up where it paused.
+4. Switch Voice Off: silent at once, badge "OFF", no further API calls.
+5. Bonus: the Tamil, Malay or Indonesian page, same Play, that language's audio.
+6. Bonus: Language select to show the override.
 
 Minimum bar: step 1 on ONE site. Everything after that is a bonus.
 
@@ -37,7 +39,7 @@ Signature element: the badge shows the language in its own script while speaking
 ## Stack and host
 
 TypeScript, esbuild bundle, no UI framework, `@mozilla/readability` for extraction.
-Chrome MV3, loaded unpacked from `dist/`. Dev voice: `chrome.tts`. ElevenLabs audio: offscreen
+Chrome MV3, loaded unpacked from `dist/`. Dev voice: `chrome.tts`. Inworld audio: offscreen
 document. Nothing deployed, no backend. Architecture in `docs/ARCHITECTURE.md`.
 
 ## Cut list (not tonight)
@@ -62,8 +64,8 @@ translating typing, sites beyond the 1 to 2 proven ones, backend or proxy, login
 Check-ins every 30 minutes. Checks: typecheck + build, then the real check: load unpacked and
 hear the audio on the named pages.
 
-**Fallback if ElevenLabs fails by 20:30:** demo on the free voice, say so plainly, and never
-claim ElevenLabs in the tooltip or pitch for that run.
+**Fallback if Inworld fails by 20:30:** demo on the free voice, say so plainly, and never
+claim Inworld in the footer or pitch for that run (the footer follows `VOICE_PROVIDER`).
 
 ## Demo pages (pick exact articles at 18:00, news rolls)
 
@@ -74,5 +76,6 @@ claim ElevenLabs in the tooltip or pitch for that run.
 
 ## Budget
 
-ElevenLabs plan: about 100k characters (Owner). Development uses 0 (free voice). Brief 04:
-a few 300-character tests, then the demo runs at 1,500 per read. Expect under 10k in total.
+Inworld: characters billed per synthesize request. Development uses the free voice; brief 06
+used 24 characters for the zh check. Each demo read is up to 1,500 characters, and a voice
+change or a resume after a worker restart re-synthesizes the rest of the text.

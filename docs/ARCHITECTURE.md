@@ -9,11 +9,12 @@ A Chrome extension (Manifest V3), loaded unpacked for a local personal demo. Cli
 icon and a small player opens, stopped; press Play and the page is read aloud in its own
 language, with pause, stop, progress, language and the master switch in the player (brief 03,
 DECISIONS 17; it replaces the earlier no-popup design). The extension extracts the page's main text, works out its language (or uses the user's
-choice for that site) and reads it with ElevenLabs text-to-speech. No translation tonight.
+choice for that site) and reads it with Inworld text-to-speech in one of 8 original voices
+picked in the player (brief 06, DECISIONS 21). No translation tonight.
 
 While building and testing, a free stand-in voice (Chrome's built-in `chrome.tts`, using this
-Mac's system voices) is used instead of ElevenLabs, so development costs no ElevenLabs
-characters. One config value switches to ElevenLabs at the end.
+Mac's system voices) is used instead, so development costs no Inworld characters.
+`VOICE_PROVIDER` in `src/config/constants.ts` switches between `"browser"` and `"inworld"`.
 
 ## Where every piece runs
 
@@ -26,16 +27,16 @@ characters. One config value switches to ElevenLabs at the end.
 | Extraction | the active tab, injected on Play with `chrome.scripting.executeScript` | Uses `activeTab` (granted when the popup or shortcut is used on that tab). No "read all sites" permission. |
 | Orchestration, language choice, voice call | the background service worker | The one place the pipeline steps are chained, and the one place that calls the network. |
 | Audio, dev voice | `chrome.tts`, called from the service worker | Chrome plays it; no page or document needed. |
-| Audio, ElevenLabs | an offscreen document (reason `AUDIO_PLAYBACK`) | See "Why offscreen" below. |
-| Settings | `chrome.storage.local` | Master switch, language per site, voice per language. |
+| Audio, Inworld | an offscreen document (reason `AUDIO_PLAYBACK`), `src/offscreen/` | See "Why offscreen" below. |
+| Settings | `chrome.storage.local` | Master switch, language per site, the chosen voice (`voiceId`, one for every language). |
 | Player state | `chrome.storage.session` | Current `PlayerState` and the text being read (for resume after a worker restart). Cleared when the browser closes. |
 | Feature flags, voice provider | `src/config/`, compiled into the bundle | |
 | Backend, database, background jobs | none | |
 | Hosting | none | Loaded unpacked from `dist/`. |
 
-### Why offscreen for ElevenLabs audio
+### Why offscreen for Inworld audio
 
-- ElevenLabs returns MP3 bytes. The MV3 service worker has no DOM, so it cannot play them.
+- Inworld returns MP3 bytes (base64). The MV3 service worker has no DOM, so it cannot play them.
 - A content script would play inside the page, subject to that site's autoplay policy and
   Content Security Policy, and it dies on navigation. It would behave differently per site.
 - The offscreen document is Chrome's supported place for extension audio. Chrome allows one at a
@@ -61,12 +62,19 @@ characters. One config value switches to ElevenLabs at the end.
    - Speak through the active voice provider (`VOICE_PROVIDER`):
      - `browser`: `chrome.tts.speak(text, { lang, onEvent })`; `start` → "playing", `word`
        events → progress (`charIndex / text.length`), `end` → "ended", `error` → "error".
-     - `elevenlabs` (brief 05): fetch TTS with an `AbortController`, make sure the offscreen
-       document exists, send it the audio as base64, and it plays.
-3. **Pause**: `chrome.tts.pause()`; **Play** again: `chrome.tts.resume()` (`PAUSE_METHOD =
-   "native"`). If the worker restarted while paused (the utterance's callbacks are gone), or
-   `PAUSE_METHOD = "restart"`, Play speaks again from the start of the sentence that was
-   playing, using the text saved in `storage.session` (DECISIONS 19).
+     - `inworld` (`src/voice/inworld.ts`): one `POST` with an `AbortController` (state stays
+       "working" while it synthesizes), make sure the offscreen document exists, send it the
+       base64 audio, and it plays; `playing` → "playing", `timeupdate` → progress (word
+       timestamps map the time to a character), `ended` → "ended", errors → "error".
+3. **Pause**: the provider's pause (`chrome.tts.pause()`, or `pause` to the offscreen audio);
+   **Play** again resumes it (`PAUSE_METHOD = "native"`). Inworld: if Chrome closed the silent
+   offscreen document (after 30 s), the worker still holds the base64 audio and the paused
+   time, so it recreates the document and seeks, with no new request. If the worker itself
+   restarted while paused (the utterance is gone), or `PAUSE_METHOD = "restart"`, Play speaks
+   again from the start of the sentence that was playing, using the text saved in
+   `storage.session` (DECISIONS 19); for Inworld that is one new request for the rest.
+   **Voice change** while playing or paused, and a **language change** to a specific language,
+   also speak again from the current sentence with the new choice.
 4. **Stop**, **master switch off**, **navigation** (`tabs.onUpdated` status "loading") and **tab
    close**: `chrome.tts.stop()`, state back to ready (or empty), badge back to the global look.
    While the master switch is off, every Play is refused before any network call.
@@ -84,8 +92,9 @@ from a stopped or replaced utterance change nothing.
 |---|---|---|
 | `src/extraction/` | `extractMainText(doc): ExtractedPage` | the DOM only. First the text a person sees on the live page (`visible.ts`: article root, first visible `h1`, visible `p`/`h2`/`h3`/`li`/`blockquote`; skips nav, aside, footer, header, figure, form, button, `aria-hidden`, and hidden or screen-reader-only text by `checkVisibility`, size and clip). Under 200 characters: `@mozilla/readability` on a clone, then `document.body.innerText`. |
 | `src/language/` | `detectLanguage(text, htmlLang): DetectedLanguage` | pure, no I/O |
-| `src/voice/` | `VoiceProvider` with `speak(text, lang, voiceId, events)` and `stop()`; `browser.ts` (`chrome.tts`) and `elevenlabs.ts` | the only files that produce sound or call ElevenLabs |
-| `src/offscreen/` | messages `play` / `stop` | MP3 playback only |
+| `src/voice/` | `provider.ts`: `VoiceProvider` with `speak(text, lang, voice, events)`, `pause`, `resume`, `stop`; events start, progress (character index), end, interrupted, error. `browser.ts` (`chrome.tts`, applies the voice's `browser` pitch/rate) and `inworld.ts` | the only files that produce sound; `inworld.ts` is the only file that knows Inworld |
+| `src/offscreen/` | messages `play` (base64, start time) / `pause` / `resume` / `stop` (`src/shared/offscreen-messages.ts`); reports `playing`, `time`, `ended`, `error` | MP3 playback only |
+| `src/config/voices.ts` | `VOICES` (8 entries: key, label, group, designPrompt, inworldVoiceId, browser preset), `DEFAULT_VOICE_KEY = "reporter-f"`, `voiceByKey` | the one voice list |
 | `src/background/` | the orchestrator (player commands), `player-state.ts` (the one state, storage, port broadcast), icon state | chains the steps; checks flags and master switch |
 | `src/popup/` | `view.ts` renders `PlayerState` (no Chrome calls); `popup.ts` wires the port; `components/` (icon button, status line, language select, switch) | presentation only; values from `src/ui/tokens.css`, strings from `src/ui/tokens.ts` |
 | `src/config/` | `flags.ts`, `languages.ts` (the one language list, with voices), `constants.ts` (incl. `VOICE_PROVIDER`) | values only, no logic |
@@ -122,23 +131,32 @@ No language-detection API.
 
 ## External calls
 
-Exactly one external service: **ElevenLabs**, and only when `VOICE_PROVIDER = "elevenlabs"`.
-While it is `"browser"`, the extension makes no external calls at all.
+Exactly one external service: **Inworld**, and only when `VOICE_PROVIDER = "inworld"`. While
+it is `"browser"`, the extension makes no external calls at all.
 
-- `POST https://api.elevenlabs.io/v1/text-to-speech/{voice_id}?output_format=mp3_44100_128`
-  with headers `xi-api-key` and `Content-Type: application/json`, body
-  `{ "text": "...", "model_id": "eleven_multilingual_v2" }`.
-- ElevenLabs' docs say `language_code` is not supported for `eleven_multilingual_v2`. The model
-  infers the language from the text; we choose a suitable voice per language.
-- Manifest `host_permissions`: `https://api.elevenlabs.io/*`.
+- Synthesize (docs.inworld.ai, "Synthesize Speech"): `POST https://api.inworld.ai/tts/v1/voice`,
+  headers `Authorization: Basic <key>` (the Base64 credentials from the Portal, sent as is) and
+  `Content-Type: application/json`. Body fields used: `text`, `voiceId` (from `voices.ts`),
+  `modelId: "inworld-tts-2"`, `language` (the language's `ttsLang`, e.g. `zh-CN`),
+  `audioConfig: { audioEncoding: "MP3", bitRate: 64000 }`, `timestampType: "WORD"`.
+  Response fields used: `audioContent` (base64 MP3), `usage.processedCharactersCount` (logged),
+  `timestampInfo.wordAlignment.words` and `.wordStartTimeSeconds` (the words cover the whole
+  input in order, so running lengths give each word's character offset). Max 2,000 characters
+  per request; reads are capped at 1,500.
+- Non-2xx: the player shows "Inworld <status>: <message>" (Inworld's `message`, never the key).
+- Manifest: `host_permissions: ["https://api.inworld.ai/*"]`, permission `offscreen`.
 
-At development time only, a Node script calls `GET https://api.elevenlabs.io/v2/voices` to choose
-the default voices. The extension does not list voices at runtime; the Voice menu comes from the
-short list in `src/config/languages.ts`.
+Dev only (`scripts/create-voices.mjs`, never in the extension), to create the 8 voices once:
+- Design: `POST https://api.inworld.ai/voices/v1/voices:design` with `designPrompt`,
+  `previewText`, `languageCode: "en-US"`, `voiceDesignConfig.numberOfSamples: 1`; response
+  `previewVoices[].voiceId` and `.previewAudio` (base64). About 2 design requests per minute.
+- Publish: `POST https://api.inworld.ai/voices/v1/voices/{voiceId}:publish` with `displayName`,
+  `description`, `tags`; response `voiceId`, written into `src/config/voices.ts`.
+- Both need an API key with **write** access to voices; synthesis works with read access.
 
 ## Security: the API key
 
-- The key lives in `.env.local` as `ELEVENLABS_API_KEY`. It is git-ignored, never hardcoded,
+- The key lives in `.env.local` as `INWORLD_API_KEY`. It is git-ignored, never hardcoded,
   never committed. The build injects it into the bundle.
 - `dist/` is git-ignored too, because the built bundle contains the key.
 - **A key inside an unpacked extension is NOT secret** from anyone who has the extension files
@@ -188,7 +206,7 @@ line up:
 |---|---|---|
 | HEAR: listen to the page or a selection | Click the icon, page read in its original language | Yes: extraction, language and the voice provider interface. HEAR adds the translate step before voice |
 | Translation engine between text and voice | Empty slot in the orchestrator, `TRANSLATION` flag off | Yes: Gemini fills the slot |
-| Browser speech first, hosted TTS optional | `browser` provider (`chrome.tts`) and `elevenlabs` provider | Yes: the same switch |
+| Browser speech first, hosted TTS optional | `browser` provider (`chrome.tts`) and `inworld` provider | Yes: the same switch |
 | One config file for the language list | `src/config/languages.ts` | Yes: the list grows |
 | Per-site or per-chat settings, set once | `languageBySite` in settings | Yes: same pattern for the outgoing language |
 | Choose-once language popup | No popup | Changes the trigger: Chrome does not fire `action.onClicked` when the action has a popup, so one-click read moves (for example to a page right-click "Listen", a keyboard shortcut, or the popup itself) |

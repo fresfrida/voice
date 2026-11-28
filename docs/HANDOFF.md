@@ -3,7 +3,8 @@
 ## Purpose
 
 Chrome MV3 extension: click the toolbar icon, the page's main text is read aloud in its own
-language by ElevenLabs (a free Chrome voice during development). No popup. Hackathon build,
+language by an Inworld voice the user picks (a free Chrome voice during development), from a
+small popup player. Hackathon build,
 Sat 28 Nov 2026, 18:00 to 21:00 SGT. Spec in `docs/BUILD-PROMPT.md`, plan in
 `plan/hackathon.md`.
 
@@ -11,7 +12,7 @@ Sat 28 Nov 2026, 18:00 to 21:00 SGT. Spec in `docs/BUILD-PROMPT.md`, plan in
 
 See `docs/ARCHITECTURE.md`. Short version: icon click → service worker → inject extraction into
 the tab → detect language (or the site's Read as choice) → voice provider (`chrome.tts` in
-development, ElevenLabs TTS + offscreen playback at the end).
+development, Inworld TTS + offscreen playback for the demo).
 
 ## Status
 
@@ -23,7 +24,12 @@ worker (saved in `storage.session`, pushed to the popup over a port). No right-c
 ElevenLabs yet. Brief 04: tables and footnote markers are skipped, the player's status text
 sits on one fixed line, and the Indonesian demo page is pinned in plan/hackathon.md. Brief 05:
 Tamil and Malay added (Singapore's four official languages plus Indonesian), with Malay told
-apart from Indonesian; Tamil and Malay demo pages pinned. Audio is heard by the Owner, not the Coder.
+apart from Indonesian; Tamil and Malay demo pages pinned. Brief 06 (in progress): ElevenLabs
+removed; Inworld provider with offscreen playback (pause/resume, resume after the document
+closes, restart from the sentence after a worker restart, voice and language changes mid-read);
+voice picker with 8 voices (`src/config/voices.ts`). The 8 Inworld voices are NOT created yet:
+the current key is read-only for voices. `VOICE_PROVIDER` is still `"browser"` until they exist.
+Audio is heard by the Owner, not the Coder.
 
 ## Commands
 
@@ -43,6 +49,12 @@ apart from Indonesian; Tamil and Malay demo pages pinned. Audio is heard by the 
   one PNG per player state. Save them outside the repo (the advisor folder).
 - Shortcut: `chrome://extensions/shortcuts` lists "Play or pause reading this page"
   (Alt+Shift+V; Option+Shift+V on Mac).
+- Create the 8 Inworld voices (once; needs an `INWORLD_API_KEY` with write access to voices):
+  `node scripts/create-voices.mjs <preview-folder>` designs each voice from its `designPrompt`,
+  publishes the first preview, writes the id into `src/config/voices.ts`, saves each preview MP3,
+  then runs one zh-CN synthesize check (`check-zh.mp3`). Idempotent; waits 31 s between designs.
+- Switch the voice: `VOICE_PROVIDER` in `src/config/constants.ts` (`"browser"` free,
+  `"inworld"` paid), then `npm run build` and ↻ on the extension card.
 - Icon: `src/icons/icon.svg` is the source; the PNGs are drawn from the same geometry with
   ImageMagick (`magick`, dev-time only) and committed.
 
@@ -50,8 +62,8 @@ apart from Indonesian; Tamil and Malay demo pages pinned. Audio is heard by the 
 
 - The API key is inside the built extension: local personal demo only (see ARCHITECTURE.md).
 - Extraction proven on named sites only.
-- ElevenLabs budget: about 100k characters on the Owner's plan. Development uses the free
-  voice; ElevenLabs is first exercised in brief 04.
+- Inworld characters are billed per read (up to 1,500 each); development uses the free voice.
+- The Inworld key must have write access to voices to run `create-voices.mjs`.
 
 ## How to resume
 

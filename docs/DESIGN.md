@@ -56,6 +56,17 @@ popup surface: text `#1C1B19`, surface `#FFFFFF`, sunken `#F2F0EC`, border `#D8D
 "PingFang SC", "Noto Sans SC". Tap targets ≥ 44 px, visible focus ring, labelled select and
 switch, inline SVG icons (no emoji, no icon font), reduced motion respected.
 
+## Voice picker (brief 06, TENTATIVE copy)
+
+Below Language: "Voice", then two labelled rows, "Fun" (Bouncy, Grumpy, Robot, Pup) and
+"Natural" (Reporter F, Gentle F, Reporter M, Gentle M). Four chips per row in an equal grid,
+each at least 44 px tall, 12 px text; the selected chip is filled ink with white text, the
+others outlined. One radiogroup: arrow keys move and select, roving tab stop. One tap saves the
+voice for every language; while reading it continues from the current sentence in the new
+voice. Disabled when Voice is off. Footer: "read aloud by Inworld · <voice label>", or "read
+aloud by Chrome voice (dev)" while the free voice is active (its pitch/rate presets only
+approximate each voice).
+
 ## Icon and badge
 
 - **The icon:** a speech wave inside a rounded square, ink blue `#1F3A5F` on transparent, at 16,
@@ -73,7 +84,7 @@ switch, inline SVG icons (no emoji, no icon font), reduced motion respected.
 | Master switch off | "OFF" | `#6B665E` (grey) | "Voice is off: no audio, no API calls. Switch it on in the player." |
 
 The speaking tooltip and the player name the active provider ("Chrome voice (dev)" now,
-"ElevenLabs" after brief 05), so they never claim ElevenLabs when it is not speaking.
+"Inworld" when `VOICE_PROVIDER = "inworld"`), so they never claim Inworld when it is not speaking.
 
 There is no right-click menu: the player is the one home for Play/Pause/Stop, language and the
 master switch. Shortcut: Alt+Shift+V (Option+Shift+V on Mac) plays or pauses the active tab.
