@@ -231,7 +231,7 @@ Dev only (`scripts/create-voices.mjs`, never in the extension), to create the 8 
 | `WRITE` | off, not implemented: type in the user's language, sent translated |
 | `TRANSLATION` | off, not implemented: the engine slot between language and voice |
 
-The names follow the product roadmap (`docs/ROADMAP-justbuildlah.md`). They map to the build
+The names follow the product roadmap. They map to the build
 prompt's names: `LISTEN` → `HEAR`, `AUTO_TRANSLATE_BROWSE` → `READ`, `TRANSLATE_TYPING` →
 `WRITE`; `TRANSLATION` stays.
 
@@ -251,7 +251,7 @@ aborts requests in flight and blocks all further external calls until it is turn
 
 ## Possible future direction (not planned for tonight)
 
-The product roadmap is in `docs/ROADMAP-justbuildlah.md` (READ, HEAR, WRITE in the user's
+The product roadmap is kept separately (READ, HEAR, WRITE in the user's
 language, Gemini as the translation engine, 5 Dec 2026). The Owner may also later want a
 Listen surface for voice messages, for example uploading a Telegram or WhatsApp voice note;
 not in the near pipeline. Nothing is built or flagged for either tonight. How tonight's pieces

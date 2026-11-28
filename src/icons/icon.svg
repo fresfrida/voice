@@ -1,4 +1,4 @@
-<!-- Source of the Voice icon. PNGs are drawn from the same geometry at 512px with ImageMagick (see docs/HANDOFF.md). -->
+<!-- Source of the Voice icon. PNGs are drawn from the same geometry at 512px with ImageMagick (ImageMagick, dev time only). -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
   <rect x="8" y="8" width="112" height="112" rx="28" fill="none" stroke="#1F3A5F" stroke-width="12"/>
   <g stroke="#1F3A5F" stroke-width="10" stroke-linecap="round">
