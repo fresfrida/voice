@@ -1,0 +1,43 @@
+/** Which voice speaks: "browser" is the free chrome.tts dev voice; "inworld" costs characters. */
+export const VOICE_PROVIDER: "browser" | "inworld" = "inworld";
+
+/** Inworld text-to-speech (one request returns the MP3 of one chunk; no word timestamps). */
+export const INWORLD_TTS_URL = "https://api.inworld.ai/tts/v1/voice";
+export const INWORLD_MODEL_ID = "inworld-tts-2";
+export const INWORLD_AUDIO_ENCODING = "MP3";
+/** 64 kbps keeps payloads small; plenty for speech. */
+export const INWORLD_BIT_RATE = 64000;
+
+/** Inworld allows 2,000 characters per request; reads are capped below that. */
+export const MAX_CHARS = 1500;
+
+/**
+ * How Pause works. "native": chrome.tts.pause()/resume().
+ * "restart": stop, then on Play speak again from the start of the sentence that was playing.
+ * "restart" is also used automatically when the service worker restarted while paused.
+ */
+export const PAUSE_METHOD: "native" | "restart" = "native";
+
+/** Playback speeds offered in the player (Owner's list). Inworld plays them via playbackRate. */
+export const SPEEDS = [0.5, 0.75, 1, 1.5, 2] as const;
+export type Speed = (typeof SPEEDS)[number];
+export const DEFAULT_SPEED: Speed = 1;
+
+/**
+ * Inworld synthesis in sentence chunks: one sentence per request, so the first audio and a voice
+ * switch wait for one sentence only. false = the whole text in one request (the earlier
+ * behaviour), as a one-line revert.
+ */
+export const CHUNKED_PLAYBACK = true;
+/** A sentence shorter than this is merged with the next one (fewer tiny requests). */
+export const CHUNK_MIN = 40;
+/** A sentence longer than this is split at a comma or space. */
+export const CHUNK_MAX = 220;
+/** Chunks synthesized ahead of the one playing. */
+export const CHUNKS_AHEAD = 2;
+/** Synthesized chunks kept in memory (voice + language + text), so switching back is instant and free. */
+export const CHUNK_CACHE_SIZE = 30;
+/** A voice or language switch gives up after this long and the old voice keeps reading. */
+export const SWITCH_TIMEOUT_MS = 8000;
+/** Fade out the old voice, then fade in the new one, over this long each (offscreen gain). */
+export const SWITCH_FADE_MS = 120;

@@ -1,0 +1,273 @@
+# Architecture: Voice (page reader)
+
+Drafted by the Advisor on 2026-11-28 before any code. The Coder updates it where the build
+differs, in the same commit as the change.
+
+## What it is
+
+A Chrome extension (Manifest V3), loaded unpacked for a local personal demo. Click the toolbar
+icon and a small player opens, stopped; press Play and the page is read aloud in its own
+language, with pause, stop, progress, language and the master switch in the player (brief 03,
+DECISIONS 17; it replaces the earlier no-popup design). The extension extracts the page's main text, works out its language (or uses the user's
+choice for that site) and reads it with Inworld text-to-speech in one of 8 original voices
+picked in the player (brief 06, DECISIONS 21). No translation tonight.
+
+While building and testing, a free stand-in voice (Chrome's built-in `chrome.tts`, using this
+Mac's system voices) is used instead, so development costs no Inworld characters.
+`VOICE_PROVIDER` in `src/config/constants.ts` switches between `"browser"` and `"inworld"`.
+
+## Where every piece runs
+
+| Piece | Runs in | Notes |
+|---|---|---|
+| Toolbar icon, badge, tooltip | `chrome.action`, driven by the service worker from `PlayerState` | Clicking opens the popup player. No right-click menu. |
+| Popup player | `src/popup/` (`action.default_popup`) | Renders `PlayerState` and sends commands; decides nothing. Never starts playback on open. |
+| Player state | the service worker (`src/background/player-state.ts`), saved to `chrome.storage.session` | The single source of truth; survives a service-worker restart; pushed to open popups over a `chrome.runtime.connect` port. |
+| Keyboard shortcut | `commands` `toggle-playback` (Alt/Option+Shift+V) | Play or pause on the active tab. |
+| Extraction | the active tab, injected on Play with `chrome.scripting.executeScript` | Uses `activeTab` (granted when the popup or shortcut is used on that tab). No "read all sites" permission. |
+| Orchestration, language choice, voice call | the background service worker | The one place the pipeline steps are chained, and the one place that calls the network. |
+| Audio, dev voice | `chrome.tts`, called from the service worker | Chrome plays it; no page or document needed. |
+| Audio, Inworld | an offscreen document (reason `AUDIO_PLAYBACK`), `src/offscreen/` | See "Why offscreen" below. |
+| Settings | `chrome.storage.local` | Master switch, language per site, the chosen voice (`voiceId`, one for every language). |
+| Player state | `chrome.storage.session` | Current `PlayerState` and the text being read (for resume after a worker restart). Cleared when the browser closes. |
+| Feature flags, voice provider | `src/config/`, compiled into the bundle | |
+| Backend, database, background jobs | none | |
+| Hosting | none | Loaded unpacked from `dist/`. |
+
+### Why offscreen for Inworld audio
+
+- Inworld returns MP3 bytes (base64). The MV3 service worker has no DOM, so it cannot play them.
+- A content script would play inside the page, subject to that site's autoplay policy and
+  Content Security Policy, and it dies on navigation. It would behave differently per site.
+- The offscreen document is Chrome's supported place for extension audio. Chrome allows one at a
+  time per extension and closes an `AUDIO_PLAYBACK` document after 30 seconds without audio, so
+  the service worker creates it on demand for each read (checking first with
+  `chrome.runtime.getContexts`) and closes it on stop.
+- An offscreen document only has the `chrome.runtime` API, so it receives everything it needs
+  by message and never reads storage itself.
+
+## Data flow: the player
+
+1. Click the icon: the popup opens, finds its tab, connects a port and sends `getState`. The
+   service worker answers with the state for that tab: the current read if it is this tab,
+   else "Ready" with the tab's title and host. Nothing plays on open.
+2. **Play** (popup button or the shortcut): if this tab is paused, resume. Otherwise start:
+   - Checks: master switch on and `HEAR` flag on. Otherwise state "off", no network call.
+   - State "working". Inject extraction into the tab. It returns
+     `{ text, title, htmlLang, url, method }`, text capped at `MAX_CHARS` (1,500).
+   - Language: the user's choice for this site if set, else `detectLanguage(text, htmlLang)`.
+     Unsure but supported: read with the best guess. Unsupported (for example Japanese): state
+     "error" (kind `unknownLanguage`), badge "?", the player asks to pick a language.
+   - [Future translate step; not built.]
+   - Speak through the active voice provider (`VOICE_PROVIDER`):
+     - `browser`: `chrome.tts.speak(text, { lang, onEvent })`; `start` → "playing", `word`
+       events → progress (`charIndex / text.length`), `end` → "ended", `error` → "error".
+     - `inworld` (`src/voice/inworld.ts`): one `POST` with an `AbortController` (state stays
+       "working" while it synthesizes), make sure the offscreen document exists, send it the
+       base64 audio, and it plays; `playing` → "playing", `timeupdate` → progress (time /
+       duration within the chunk, no word timestamps), `ended` → "ended", errors → "error".
+3. **Pause**: the provider's pause (`chrome.tts.pause()`, or `pause` to the offscreen audio);
+   **Play** again resumes it (`PAUSE_METHOD = "native"`). Inworld: if Chrome closed the silent
+   offscreen document (after 30 s), the worker still holds the base64 audio and the paused
+   time, so it recreates the document and seeks, with no new request. If the worker itself
+   restarted while paused (the utterance is gone), or `PAUSE_METHOD = "restart"`, Play speaks
+   again from the start of the sentence that was playing, using the text saved in
+   `storage.session` (DECISIONS 19); for Inworld that is one new request for the rest.
+   **Voice change** while playing or paused, and a **language change** to a specific language,
+   switch from the current sentence (Inworld: see "Voice and language switch" below; the
+   Chrome dev voice speaks again from the sentence).
+4. **Stop**, **master switch off**, **navigation** (`tabs.onUpdated` status "loading") and **tab
+   close**: `chrome.tts.stop()`, state back to ready (or empty), badge back to the global look.
+   While the master switch is off, every Play is refused before any network call.
+5. **Language** (player select): saves the language for this site's hostname ("Auto" clears
+   it), and if this tab is being read, restarts the read in that language.
+
+Every change goes through one `commit(state)`: save to `storage.session`, set the badge on that
+tab (language while playing or paused, "…", "!", "?", or the global look; OFF wins while the
+switch is off), and push the state to every open popup. A generation counter makes late events
+from a stopped or replaced utterance change nothing.
+
+**Chunked Inworld playback** (brief 09; `CHUNKED_PLAYBACK = true` in `constants.ts`, false
+reverts to one whole-text request): `src/voice/chunks.ts` splits the text at sentence ends
+(。！？.!? and line breaks): one sentence per chunk (brief 10). A sentence shorter than
+`CHUNK_MIN` = 40 characters is merged with the next (if the result stays within `CHUNK_MAX`); a
+sentence longer than `CHUNK_MAX` = 220 is split at a comma or space near the limit (on the BBC
+test article: 23 chunks, the longest 121 characters). `inworld.ts` sends chunk 1 at once (the
+offscreen document is prepared in parallel), plays it as soon as it is back, and synthesizes the
+next `CHUNKS_AHEAD` = 2 chunks when the current one starts playing. The offscreen player plays
+chunks in order on the same `<audio>` element: `play` starts one now, `enqueue` holds the next
+and starts it the moment the current one ends (no round trip), so speed and the Robot effect
+keep working and the small gap falls at a sentence end. Audio ids encode the read and the
+chunk, so events from an old read are ignored. Progress = the chunk's start offset plus
+(time / duration) × the chunk's length; requests carry no `timestampType` (it adds latency).
+Stop and master off abort every request in flight.
+
+**Voice and language switch** (brief 10, supersedes brief 09's switch at the next chunk):
+`VoiceProvider.switchVoice(voice, lang, onSettled)` records a pending switch and keeps the old
+voice playing, including old chunks already synthesized and queued. It aborts old-voice
+requests in flight and other prefetches, then requests the current sentence in the new voice
+(reusing a hover prefetch of it if one is in flight), then the next one, one request at a time.
+When the new audio for the sentence now playing is ready, the worker sends `play` with
+`fade: true` under a new audio id (late events from the old audio of the same sentence are
+ignored): the offscreen player ramps a master `GainNode` to 0 over `SWITCH_FADE_MS` = 120 ms,
+starts the new audio on the same `<audio>` element from the sentence start, and ramps back to 1.
+If the old voice moves on to the next sentence first, the switch aims at that one. A cached
+sentence switches with no request. A newer tap cancels the pending switch (the last tap wins).
+If the new audio is not ready within `SWITCH_TIMEOUT_MS` = 8 s (or its request fails), the old
+voice carries on, re-requests what it needs next, and `onSettled("failed")` lets the
+orchestrator put back the voice (and language) choice and set `notice: "switchFailed"`. While
+paused the switch requests at once and applies on Play, from the paused sentence. The state
+carries `pendingVoice` from the tap until the new voice is heard (`onSettled("switched")`);
+the status stays "playing", so Play/Pause stays enabled. A cache of `CHUNK_CACHE_SIZE` = 30
+chunks (key: voice, Inworld id, language, text) makes switching back free and fast.
+**Hover prefetch**: a chip hovered 200 ms (or focused) sends `prefetchVoice` at background
+priority (`scheduler.postTask`, else `setTimeout`); the worker synthesizes the current sentence
+in that voice into the cache, once per voice and chunk, only while playing, not during a
+switch, and with fewer than 2 requests in flight. The Chrome dev voice returns false from
+`switchVoice` and restarts from the sentence, as before.
+
+**Speed** (brief 07): `StoredSettings.speed` (0.5, 0.75, 1, 1.5, 2; `SPEEDS` in
+`constants.ts`), remembered for every page. Inworld: the offscreen `<audio>` element's
+`playbackRate` with `preservesPitch = true`, set on `play` and changed live by `setRate`, so a
+change is instant and costs no new request (Inworld's own `speakingRate` only covers 0.5–1.5).
+Progress uses media time, so it stays right at any speed. Chrome voice: `rate` = speed × the
+voice preset's rate; a change while playing continues from the current sentence (chrome.tts
+can't change rate mid-utterance).
+
+**Robot effect** (brief 07): voices with `effect: "robot"` in `voices.ts` are played through Web
+Audio in the offscreen document: `MediaElementAudioSourceNode` → ring modulator (a 50 Hz sine
+`OscillatorNode` driving a `GainNode`'s gain) → light `WaveShaperNode` → wet mix, plus a little
+dry signal → master gain → destination (`src/offscreen/robot-effect.ts`, numbers as named
+constants). Other voices go straight to the master gain. Since brief 10 the graph is created
+on the first play (the master gain fades voice switches), so every voice goes through Web
+Audio from the start. If Web Audio fails, it plays dry without effects or fades, and logs.
+
+## Modules and boundaries
+
+| Module | Interface | Knows about |
+|---|---|---|
+| `src/extraction/` | `extractMainText(doc): ExtractedPage` | the DOM only. First the text a person sees on the live page (`visible.ts`: article root, first visible `h1`, visible `p`/`h2`/`h3`/`li`/`blockquote`; skips nav, aside, footer, header, figure, form, button, `aria-hidden`, and hidden or screen-reader-only text by `checkVisibility`, size and clip). Under 200 characters: `@mozilla/readability` on a clone, then `document.body.innerText`. |
+| `src/language/` | `detectLanguage(text, htmlLang): DetectedLanguage` | pure, no I/O |
+| `src/voice/` | `provider.ts`: `VoiceProvider` with `speak(text, lang, voice, events)`, `pause`, `resume`, `stop`; events start, progress (character index), end, interrupted, error. `browser.ts` (`chrome.tts`, applies the voice's `browser` pitch/rate) and `inworld.ts` | the only files that produce sound; `inworld.ts` is the only file that knows Inworld |
+| `src/offscreen/` | messages `play` (base64, start time, `fade`) / `enqueue` / `clearQueue` / `setRate` / `pause` / `resume` / `stop` (`src/shared/offscreen-messages.ts`); reports `playing`, `time`, `ended`, `error` | MP3 playback, effects and the switch fade only |
+| `src/config/voices.ts` | `VOICES` (8 entries: key, label, group, designPrompt, inworldVoiceId, browser preset), `DEFAULT_VOICE_KEY = "podcaster-f"`, `voiceByKey` | the one voice list |
+| `src/background/` | the orchestrator (player commands), `player-state.ts` (the one state, storage, port broadcast), icon state | chains the steps; checks flags and master switch |
+| `src/popup/` | `view.ts` renders `PlayerState` (no Chrome calls); `popup.ts` wires the port; `components/` (icon button, status line, language select, switch) | presentation only; values from `src/ui/tokens.css`, strings from `src/ui/tokens.ts` |
+| `src/config/` | `flags.ts`, `languages.ts` (the one language list, with voices), `constants.ts` (incl. `VOICE_PROVIDER`) | values only, no logic |
+| `src/shared/` | typed messages, stored settings, settings helper | types and storage access |
+
+Pipeline: **extract → language → [translate: future slot, `TRANSLATION` flag] → voice.**
+Because the orchestrator is the only place the steps are chained, a future translation module
+would slot in between language and voice without rewriting the other modules. That is the aim,
+not a guarantee.
+
+## Language detection
+
+Supported: `en` (English), `zh` (Mandarin), `ms` (Malay), `ta` (Tamil), `id` (Indonesian):
+Singapore's four official languages plus Indonesian. All language data (tags, word lists,
+family, tie default) lives in `src/config/languages.ts`.
+
+1. Normalise the page's `lang` attribute: `zh-*` → `zh`; `id`, `in` → `id`; `ms`, `zsm` → `ms`;
+   `ta` → `ta`; `en-*` → `en`.
+2. Check it against the text, because many sites keep a template `lang="en"` on other text
+   (Tamil Murasu does): count Han, Kana, Tamil and Latin characters. Any Kana → Japanese,
+   unsupported. Tamil outnumbers Han and Latin → `ta`. Mostly Han → `zh`. Mostly Latin →
+   compare common English words with the Malay family's shared words (yang, dan, di, ini, itu,
+   untuk, dengan, dari, tidak, akan); a tie uses the attribute if it names a Latin-script
+   language, else `en`.
+3. Inside the Malay family: the `lang` attribute decides if it says `ms` or `id` (sure).
+   Otherwise distinguishing words: Malay kerana, boleh, sahaja, bahawa, selepas, wang, polis,
+   pejabat, kerajaan, ialah; Indonesian karena, bisa, saja, bahwa, setelah, uang, polisi,
+   kantor, pemerintah, adalah. More hits wins (sure if at least 2 and double the other); a tie
+   gives `id`, not sure.
+4. Otherwise, if the attribute and the text disagree, the text wins.
+5. The user's Language choice for the site (in the player) always wins over detection.
+
+No language-detection API.
+
+## External calls
+
+Exactly one external service: **Inworld**, and only when `VOICE_PROVIDER = "inworld"`. While
+it is `"browser"`, the extension makes no external calls at all.
+
+- Synthesize (docs.inworld.ai, "Synthesize Speech"): `POST https://api.inworld.ai/tts/v1/voice`,
+  headers `Authorization: Basic <key>` (the Base64 credentials from the Portal, sent as is) and
+  `Content-Type: application/json`. Body fields used: `text`, `voiceId` (from `voices.ts`),
+  `modelId: "inworld-tts-2"`, `language` (the language's `ttsLang`, e.g. `zh-CN`),
+  `audioConfig: { audioEncoding: "MP3", bitRate: 64000 }`. No `timestampType` (brief 10: it
+  adds latency; progress is time / duration). Response fields used: `audioContent` (base64
+  MP3), `usage.processedCharactersCount` (logged). Max 2,000 characters per request; reads are
+  capped at 1,500.
+- Non-2xx: the player shows "Inworld <status>: <message>" (Inworld's `message`, never the key).
+- Manifest: `host_permissions: ["https://api.inworld.ai/*"]`, permission `offscreen`.
+
+Dev only (`scripts/create-voices.mjs`, never in the extension), to create the 8 voices once:
+- Design: `POST https://api.inworld.ai/voices/v1/voices:design` with `designPrompt`,
+  `previewText`, `languageCode: "en-US"`, `voiceDesignConfig.numberOfSamples: 1`; response
+  `previewVoices[].voiceId` and `.previewAudio` (base64). About 2 design requests per minute.
+- Publish: `POST https://api.inworld.ai/voices/v1/voices/{voiceId}:publish` with `displayName`,
+  `description`, `tags`; response `voiceId`, written into `src/config/voices.ts`.
+- Both need an API key with **write** access to voices; synthesis works with read access.
+
+## Security: the API key
+
+- The key lives in `.env.local` as `INWORLD_API_KEY`. It is git-ignored, never hardcoded,
+  never committed. The build injects it into the bundle.
+- `dist/` is git-ignored too, because the built bundle contains the key.
+- **A key inside an unpacked extension is NOT secret** from anyone who has the extension files
+  (`dist/` or the installed folder). That is acceptable only because tonight's build is a local
+  personal demo that is never shared or distributed.
+- Known direction if it is ever distributed: move the key behind a small proxy or backend that
+  holds it and rate-limits; the extension calls the proxy. Not built tonight.
+
+## Feature flags
+
+`src/config/flags.ts`:
+
+| Flag | Tonight |
+|---|---|
+| `HEAR` | on: read the page aloud. The only feature built |
+| `READ` | off, not implemented: pages shown in the user's language as they browse |
+| `WRITE` | off, not implemented: type in the user's language, sent translated |
+| `TRANSLATION` | off, not implemented: the engine slot between language and voice |
+
+The names follow the product roadmap. They map to the build
+prompt's names: `LISTEN` → `HEAR`, `AUTO_TRANSLATE_BROWSE` → `READ`, `TRANSLATE_TYPING` →
+`WRITE`; `TRANSLATION` stays.
+
+A flag that is off means the feature is not built: no placeholder code.
+
+The **master switch** is a runtime setting (`masterEnabled` in `chrome.storage.local`), shown as
+the "Voice on" switch in the player. Turning it off at once stops playback,
+aborts requests in flight and blocks all further external calls until it is turned back on.
+
+## Deploy-later flags
+
+- As designed, this cannot be distributed: the key would ship inside the extension. Distribution
+  needs the proxy above, plus a Chrome Web Store listing and a privacy policy.
+- Extraction is proven on 1 to 2 named sites only. Wider site support is future work.
+- Clicking the icon starts audio with no confirmation. Fine for a personal tool; a public
+  version may want a first-run hint.
+
+## Possible future direction (not planned for tonight)
+
+The product roadmap is kept separately (READ, HEAR, WRITE in the user's
+language, Gemini as the translation engine, 5 Dec 2026). The Owner may also later want a
+Listen surface for voice messages, for example uploading a Telegram or WhatsApp voice note;
+not in the near pipeline. Nothing is built or flagged for either tonight. How tonight's pieces
+line up:
+
+| Roadmap need | Tonight | Carries over? |
+|---|---|---|
+| HEAR: listen to the page or a selection | Click the icon, page read in its original language | Yes: extraction, language and the voice provider interface. HEAR adds the translate step before voice |
+| Translation engine between text and voice | Empty slot in the orchestrator, `TRANSLATION` flag off | Yes: Gemini fills the slot |
+| Browser speech first, hosted TTS optional | `browser` provider (`chrome.tts`) and `inworld` provider | Yes: the same switch |
+| One config file for the language list | `src/config/languages.ts` | Yes: the list grows |
+| Per-site or per-chat settings, set once | `languageBySite` in settings | Yes: same pattern for the outgoing language |
+| Choose-once language popup | No popup | Changes the trigger: Chrome does not fire `action.onClicked` when the action has a popup, so one-click read moves (for example to a page right-click "Listen", a keyboard shortcut, or the popup itself) |
+| No key in the bundle; keys on a backend proxy | Key in the bundle, local demo only | No: the proxy must be built first |
+| Page translation with a MutationObserver, text nodes only | Not built | New work |
+| Writing adapter | Not built | New work |
+
+Event-rule risk: the JustBuildLah rules are not published yet. If they require all code to be
+written during the event, reusing tonight's repo may not be allowed. Check the rules first.
