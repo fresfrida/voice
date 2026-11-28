@@ -60,7 +60,7 @@ export const VOICES: VoiceEntry[] = [
   },
   {
     key: "sweet-f",
-    label: "Girlfriend",
+    label: "Female",
     group: "natural",
     designPrompt: "An original, warm, affectionate young woman in her twenties talking softly to someone she cares about: sweet and tender, a smile in her voice, gentle and caring, relaxed pace. Not an imitation of any existing character or person.",
     inworldVoiceId: "nifty-flute-1911__design-voice-08f42d34",
@@ -78,7 +78,7 @@ export const VOICES: VoiceEntry[] = [
   },
   {
     key: "sweet-m",
-    label: "Boyfriend",
+    label: "Male",
     group: "natural",
     designPrompt: "An original, warm, affectionate young man in his twenties talking softly to someone he cares about: sweet and tender, a smile in his voice, gentle and reassuring, relaxed pace. Not an imitation of any existing character or person.",
     inworldVoiceId: "nifty-flute-1911__design-voice-e0c95bb2",
