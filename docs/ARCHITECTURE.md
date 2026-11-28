@@ -64,8 +64,8 @@ Mac's system voices) is used instead, so development costs no Inworld characters
        events → progress (`charIndex / text.length`), `end` → "ended", `error` → "error".
      - `inworld` (`src/voice/inworld.ts`): one `POST` with an `AbortController` (state stays
        "working" while it synthesizes), make sure the offscreen document exists, send it the
-       base64 audio, and it plays; `playing` → "playing", `timeupdate` → progress (word
-       timestamps map the time to a character), `ended` → "ended", errors → "error".
+       base64 audio, and it plays; `playing` → "playing", `timeupdate` → progress (time /
+       duration within the chunk, no word timestamps), `ended` → "ended", errors → "error".
 3. **Pause**: the provider's pause (`chrome.tts.pause()`, or `pause` to the offscreen audio);
    **Play** again resumes it (`PAUSE_METHOD = "native"`). Inworld: if Chrome closed the silent
    offscreen document (after 30 s), the worker still holds the base64 audio and the paused
@@ -74,7 +74,8 @@ Mac's system voices) is used instead, so development costs no Inworld characters
    again from the start of the sentence that was playing, using the text saved in
    `storage.session` (DECISIONS 19); for Inworld that is one new request for the rest.
    **Voice change** while playing or paused, and a **language change** to a specific language,
-   also speak again from the current sentence with the new choice.
+   switch from the current sentence (Inworld: see "Voice and language switch" below; the
+   Chrome dev voice speaks again from the sentence).
 4. **Stop**, **master switch off**, **navigation** (`tabs.onUpdated` status "loading") and **tab
    close**: `chrome.tts.stop()`, state back to ready (or empty), badge back to the global look.
    While the master switch is off, every Play is refused before any network call.
@@ -88,27 +89,42 @@ from a stopped or replaced utterance change nothing.
 
 **Chunked Inworld playback** (brief 09; `CHUNKED_PLAYBACK = true` in `constants.ts`, false
 reverts to one whole-text request): `src/voice/chunks.ts` splits the text at sentence ends
-(。！？.!? and line breaks): chunk 1 is one sentence (at most `CHUNK_FIRST_MAX` = 160
-characters), later chunks pack whole sentences up to `CHUNK_LATER_MAX` = 400 (a sentence is cut
-only if it alone is longer). `inworld.ts` sends chunk 1 at once (the offscreen document is
-prepared in parallel), plays it as soon as it is back, and synthesizes the next chunk when the
-current one starts playing (never more than 2 requests in flight). The offscreen player plays
+(。！？.!? and line breaks): one sentence per chunk (brief 10). A sentence shorter than
+`CHUNK_MIN` = 40 characters is merged with the next (if the result stays within `CHUNK_MAX`); a
+sentence longer than `CHUNK_MAX` = 220 is split at a comma or space near the limit (on the BBC
+test article: 23 chunks, the longest 121 characters). `inworld.ts` sends chunk 1 at once (the
+offscreen document is prepared in parallel), plays it as soon as it is back, and synthesizes the
+next `CHUNKS_AHEAD` = 2 chunks when the current one starts playing. The offscreen player plays
 chunks in order on the same `<audio>` element: `play` starts one now, `enqueue` holds the next
 and starts it the moment the current one ends (no round trip), so speed and the Robot effect
 keep working and the small gap falls at a sentence end. Audio ids encode the read and the
-chunk, so events from an old read are ignored. Progress = the chunk's start offset plus its
-word-timestamp position. Stop and master off abort every request in flight.
+chunk, so events from an old read are ignored. Progress = the chunk's start offset plus
+(time / duration) × the chunk's length; requests carry no `timestampType` (it adds latency).
+Stop and master off abort every request in flight.
 
-**Voice and language switch** (brief 09): `VoiceProvider.switchVoice(voice, lang)` keeps the
-chunk that is playing, drops queued chunks (`clearQueue`) and aborts their requests, and
-synthesizes the next chunk in the new voice at once; the state carries `pendingVoice` until it
-starts, and if the old chunk ends first the status is "working" with `pendingVoice` ("Switching
-voice…"). A cache of `CHUNK_CACHE_SIZE` = 30 chunks (key: voice, Inworld id, language, text)
-makes switching back free and instant. **Hover prefetch**: a chip hovered 200 ms (or focused)
-sends `prefetchVoice` at background priority (`scheduler.postTask`, else `setTimeout`); the
-worker synthesizes the next chunk in that voice into the cache, once per voice and chunk,
-only while playing and with fewer than 2 requests in flight. The Chrome dev voice returns
-false from `switchVoice` and restarts from the sentence, as before.
+**Voice and language switch** (brief 10, supersedes brief 09's switch at the next chunk):
+`VoiceProvider.switchVoice(voice, lang, onSettled)` records a pending switch and keeps the old
+voice playing, including old chunks already synthesized and queued. It aborts old-voice
+requests in flight and other prefetches, then requests the current sentence in the new voice
+(reusing a hover prefetch of it if one is in flight), then the next one, one request at a time.
+When the new audio for the sentence now playing is ready, the worker sends `play` with
+`fade: true` under a new audio id (late events from the old audio of the same sentence are
+ignored): the offscreen player ramps a master `GainNode` to 0 over `SWITCH_FADE_MS` = 120 ms,
+starts the new audio on the same `<audio>` element from the sentence start, and ramps back to 1.
+If the old voice moves on to the next sentence first, the switch aims at that one. A cached
+sentence switches with no request. A newer tap cancels the pending switch (the last tap wins).
+If the new audio is not ready within `SWITCH_TIMEOUT_MS` = 8 s (or its request fails), the old
+voice carries on, re-requests what it needs next, and `onSettled("failed")` lets the
+orchestrator put back the voice (and language) choice and set `notice: "switchFailed"`. While
+paused the switch requests at once and applies on Play, from the paused sentence. The state
+carries `pendingVoice` from the tap until the new voice is heard (`onSettled("switched")`);
+the status stays "playing", so Play/Pause stays enabled. A cache of `CHUNK_CACHE_SIZE` = 30
+chunks (key: voice, Inworld id, language, text) makes switching back free and fast.
+**Hover prefetch**: a chip hovered 200 ms (or focused) sends `prefetchVoice` at background
+priority (`scheduler.postTask`, else `setTimeout`); the worker synthesizes the current sentence
+in that voice into the cache, once per voice and chunk, only while playing, not during a
+switch, and with fewer than 2 requests in flight. The Chrome dev voice returns false from
+`switchVoice` and restarts from the sentence, as before.
 
 **Speed** (brief 07): `StoredSettings.speed` (0.5, 0.75, 1, 1.5, 2; `SPEEDS` in
 `constants.ts`), remembered for every page. Inworld: the offscreen `<audio>` element's
@@ -121,10 +137,10 @@ can't change rate mid-utterance).
 **Robot effect** (brief 07): voices with `effect: "robot"` in `voices.ts` are played through Web
 Audio in the offscreen document: `MediaElementAudioSourceNode` → ring modulator (a 50 Hz sine
 `OscillatorNode` driving a `GainNode`'s gain) → light `WaveShaperNode` → wet mix, plus a little
-dry signal → destination (`src/offscreen/robot-effect.ts`, numbers as named constants). Other
-voices play dry. The element can be attached to Web Audio only once, so after the first Robot
-read every voice goes through the graph (dry ones straight through). If Web Audio fails, it
-plays dry and logs.
+dry signal → master gain → destination (`src/offscreen/robot-effect.ts`, numbers as named
+constants). Other voices go straight to the master gain. Since brief 10 the graph is created
+on the first play (the master gain fades voice switches), so every voice goes through Web
+Audio from the start. If Web Audio fails, it plays dry without effects or fades, and logs.
 
 ## Modules and boundaries
 
@@ -133,7 +149,7 @@ plays dry and logs.
 | `src/extraction/` | `extractMainText(doc): ExtractedPage` | the DOM only. First the text a person sees on the live page (`visible.ts`: article root, first visible `h1`, visible `p`/`h2`/`h3`/`li`/`blockquote`; skips nav, aside, footer, header, figure, form, button, `aria-hidden`, and hidden or screen-reader-only text by `checkVisibility`, size and clip). Under 200 characters: `@mozilla/readability` on a clone, then `document.body.innerText`. |
 | `src/language/` | `detectLanguage(text, htmlLang): DetectedLanguage` | pure, no I/O |
 | `src/voice/` | `provider.ts`: `VoiceProvider` with `speak(text, lang, voice, events)`, `pause`, `resume`, `stop`; events start, progress (character index), end, interrupted, error. `browser.ts` (`chrome.tts`, applies the voice's `browser` pitch/rate) and `inworld.ts` | the only files that produce sound; `inworld.ts` is the only file that knows Inworld |
-| `src/offscreen/` | messages `play` (base64, start time) / `pause` / `resume` / `stop` (`src/shared/offscreen-messages.ts`); reports `playing`, `time`, `ended`, `error` | MP3 playback only |
+| `src/offscreen/` | messages `play` (base64, start time, `fade`) / `enqueue` / `clearQueue` / `setRate` / `pause` / `resume` / `stop` (`src/shared/offscreen-messages.ts`); reports `playing`, `time`, `ended`, `error` | MP3 playback, effects and the switch fade only |
 | `src/config/voices.ts` | `VOICES` (8 entries: key, label, group, designPrompt, inworldVoiceId, browser preset), `DEFAULT_VOICE_KEY = "podcaster-f"`, `voiceByKey` | the one voice list |
 | `src/background/` | the orchestrator (player commands), `player-state.ts` (the one state, storage, port broadcast), icon state | chains the steps; checks flags and master switch |
 | `src/popup/` | `view.ts` renders `PlayerState` (no Chrome calls); `popup.ts` wires the port; `components/` (icon button, status line, language select, switch) | presentation only; values from `src/ui/tokens.css`, strings from `src/ui/tokens.ts` |
@@ -178,11 +194,10 @@ it is `"browser"`, the extension makes no external calls at all.
   headers `Authorization: Basic <key>` (the Base64 credentials from the Portal, sent as is) and
   `Content-Type: application/json`. Body fields used: `text`, `voiceId` (from `voices.ts`),
   `modelId: "inworld-tts-2"`, `language` (the language's `ttsLang`, e.g. `zh-CN`),
-  `audioConfig: { audioEncoding: "MP3", bitRate: 64000 }`, `timestampType: "WORD"`.
-  Response fields used: `audioContent` (base64 MP3), `usage.processedCharactersCount` (logged),
-  `timestampInfo.wordAlignment.words` and `.wordStartTimeSeconds` (the words cover the whole
-  input in order, so running lengths give each word's character offset). Max 2,000 characters
-  per request; reads are capped at 1,500.
+  `audioConfig: { audioEncoding: "MP3", bitRate: 64000 }`. No `timestampType` (brief 10: it
+  adds latency; progress is time / duration). Response fields used: `audioContent` (base64
+  MP3), `usage.processedCharactersCount` (logged). Max 2,000 characters per request; reads are
+  capped at 1,500.
 - Non-2xx: the player shows "Inworld <status>: <message>" (Inworld's `message`, never the key).
 - Manifest: `host_permissions: ["https://api.inworld.ai/*"]`, permission `offscreen`.
 

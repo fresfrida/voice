@@ -70,11 +70,17 @@ replaced Grumpy and Pup, brief 09 removed Kids) and
 "Natural" (Podcaster F, Girlfriend, Podcaster M, Boyfriend; the Owner renamed the reporters to podcasters and, in brief 08, the Gentle voices to sweet Girlfriend and Boyfriend voices). Four chips per row in an equal grid,
 each at least 44 px tall, 12 px text on one line (2 px side padding, -0.01em letter spacing); the selected chip is filled ink with white text, the
 others outlined. One radiogroup: arrow keys move and select, roving tab stop. One tap saves the
-voice for every language. While reading, the chip and footer change at once; the sentence
-playing finishes in the old voice and the next one starts in the new voice. If that sentence
-is not ready yet, the status line shows "Switching voice…" (never "Getting the page ready…").
-Resting the pointer on a chip for 200 ms (or focusing it) prepares that voice's next sentence,
-so the tap that follows is instant. Disabled when Voice is off. Footer: "read aloud by Inworld · <voice label>", or "read
+voice for every language. **Switching state (brief 10, TENTATIVE copy):** while reading, the
+tapped chip turns selected at once with a small spinner in its top-right corner (10 px ring in
+the chip's text colour, so the label never moves; static under reduced motion), the footer
+names the new voice and the status line reads "Switching to <voice>…" in amber. The old voice
+keeps reading; when the new one is ready it fades in from the start of the current sentence,
+the spinner clears and the status returns to "Speaking". Play/Pause stays enabled. If the new
+voice is not ready in 8 s, the old voice keeps reading, the chip and footer go back to it and
+the status line shows "Couldn't switch voice. Try again." in red until the next voice or language switch, Play,
+Pause or Stop. While paused there is no spinner; the switch applies on Play. Resting the
+pointer on a chip for 200 ms (or focusing it) prepares that voice's current sentence, so the
+tap that follows is instant. Disabled when Voice is off. Footer: "read aloud by Inworld · <voice label>", or "read
 aloud by Chrome voice (dev)" while the free voice is active (its pitch/rate presets only
 approximate each voice). Robot also plays through a machine effect (ring modulation) with the
 Inworld voice.
