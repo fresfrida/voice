@@ -18,6 +18,8 @@ export interface ExtractedPage {
   title: string;
   htmlLang: string;
   url: string;
+  /** "visible": text a person sees on the live page; "readability": the fallback. */
+  method: "visible" | "readability";
 }
 
 export interface DetectedLanguage {
