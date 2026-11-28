@@ -5,8 +5,8 @@ export interface VoiceEntry {
   key: string;
   label: string;
   group: VoiceGroup;
-  /** English description used once by scripts/create-voices.mjs to design the Inworld voice. */
-  designPrompt: string;
+  /** English description used once by scripts/create-voices.mjs to design the Inworld voice. Absent for system voices. */
+  designPrompt?: string;
   /** Filled in by scripts/create-voices.mjs after the voice is published in Inworld. */
   inworldVoiceId: string;
   /**
@@ -15,27 +15,27 @@ export interface VoiceEntry {
    */
   inworldCandidates?: string[];
   /** A playback effect applied in the offscreen document (Inworld voice only). */
-  effect?: "robot";
+  effect?: "robot" | "kids";
   /** A rough feel for the free Chrome dev voice. */
   browser: { pitch: number; rate: number };
 }
 
 export const VOICES: VoiceEntry[] = [
   {
-    key: "bouncy-toon",
-    label: "Bouncy",
+    key: "kids",
+    label: "Kids",
     group: "fun",
-    designPrompt: "An original, over-the-top cartoon character voice: very high-pitched, squeaky and springy, exaggerated and zany, rapid comic delivery with big pitch jumps, like a classic animated short. Not an imitation of any existing character or actor.",
-    inworldVoiceId: "nifty-flute-1911__design-voice-90e97dfe",
-    inworldCandidates: ["nifty-flute-1911__design-voice-90e97dfe","nifty-flute-1911__design-voice-a2d3a21c","nifty-flute-1911__design-voice-c4062487"],
-    browser: { pitch: 1.8, rate: 1.25 },
+    // Inworld SYSTEM voice ("A bright, eager American child voice"); no design needed.
+    inworldVoiceId: "Abby",
+    effect: "kids",
+    browser: { pitch: 1.8, rate: 1.1 },
   },
   {
     key: "scary",
     label: "Scary",
     group: "fun",
     designPrompt: "An original horror-film narrator: a deep, slow, low, raspy, menacing whisper-growl, ominous pauses, chilling and unsettling. Not an imitation of any existing character or actor.",
-    inworldVoiceId: "nifty-flute-1911__design-voice-38afb78d",
+    inworldVoiceId: "nifty-flute-1911__design-voice-a139d362", // Owner's pick: sample 2
     inworldCandidates: ["nifty-flute-1911__design-voice-38afb78d","nifty-flute-1911__design-voice-a139d362","nifty-flute-1911__design-voice-46b294ef"],
     browser: { pitch: 0.4, rate: 0.8 },
   },
@@ -94,7 +94,11 @@ export const VOICES: VoiceEntry[] = [
 
 export const DEFAULT_VOICE_KEY = "podcaster-f";
 
-/** The voice for a stored key; an unknown or missing key falls back to the default. */
+/** Keys of voices that were replaced, mapped to their replacement. */
+const RENAMED_VOICES: Record<string, string> = { "bouncy-toon": "kids" };
+
+/** The voice for a stored key; a replaced key maps to its successor, anything unknown to the default. */
 export function voiceByKey(key: string | undefined): VoiceEntry {
-  return VOICES.find((voice) => voice.key === key) ?? VOICES.find((voice) => voice.key === DEFAULT_VOICE_KEY)!;
+  const current = key ? (RENAMED_VOICES[key] ?? key) : key;
+  return VOICES.find((voice) => voice.key === current) ?? VOICES.find((voice) => voice.key === DEFAULT_VOICE_KEY)!;
 }
