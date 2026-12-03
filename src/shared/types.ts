@@ -36,7 +36,7 @@ export interface DetectedLanguage {
 
 export type PlayerStatus = "idle" | "working" | "playing" | "paused" | "ended" | "error" | "off";
 
-export type PlayerErrorKind = "cannotRead" | "noText" | "unknownLanguage" | "speechFailed";
+export type PlayerErrorKind = "cannotRead" | "noText" | "unknownLanguage" | "noFreeVoice" | "speechFailed";
 
 export interface PlayerError {
   kind: PlayerErrorKind;

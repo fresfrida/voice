@@ -19,6 +19,8 @@ export interface SpeakEvents {
 }
 
 export interface VoiceProvider {
+  /** Whether this provider can speak `lang` here (the computer's voice needs an installed voice for it). */
+  hasVoiceFor(lang: SupportedLanguage): Promise<boolean>;
   speak(text: string, lang: SupportedLanguage, voice: VoiceEntry, speed: Speed, events: SpeakEvents): void;
   /** Changes the speed of what is playing or paused. False if it can't (the caller restarts from the sentence). */
   setSpeed(speed: Speed): boolean;

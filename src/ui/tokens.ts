@@ -21,6 +21,7 @@ export const TOOLTIPS = {
   speaking: (nativeName: string, englishName: string, providerLabel: string) =>
     `Voice: reading in ${nativeName} · ${englishName}, read aloud by ${providerLabel}.`,
   unknownLanguage: "Voice: can't tell this page's language. Pick one in the player.",
+  noFreeVoice: "Voice: no free voice for this language on this computer.",
   error: (reason: string) => `Voice: ${reason}. Open the player to try again.`,
   off: "Voice is off: no audio, no API calls. Switch it on in the player.",
 } as const;
@@ -30,11 +31,12 @@ export const ERROR_REASONS = {
   noText: "No readable text on this page",
   cannotRead: "Can't read this kind of page",
   unknownLanguage: "Can't tell this page's language. Pick one below",
+  noFreeVoice: "Your computer has no free voice for this language. Try a fun voice below",
   speechFailed: "The voice could not speak",
 } as const;
 
 export const PROVIDER_LABELS = {
-  browser: "Chrome voice (dev)",
+  browser: "your computer's voice",
   inworld: "Inworld",
 } as const;
 
@@ -69,6 +71,6 @@ export const PLAYER_TEXT = {
   speedLabel: "Speed",
   /** Speed labels: "0.5×", "0.75×", "1×", "1.5×", "2×". */
   speedSuffix: "×",
-  voiceGroups: { fun: "Fun", natural: "Natural" },
+  voiceGroups: { free: "Free", fun: "Fun", natural: "Natural" },
   progressLabel: "Reading progress",
 } as const;

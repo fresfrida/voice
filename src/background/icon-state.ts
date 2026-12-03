@@ -1,13 +1,14 @@
-import { VOICE_PROVIDER } from "../config/constants";
 import { LANGUAGES, type SupportedLanguage } from "../config/languages";
+import type { VoiceProviderName } from "../config/voices";
 import type { PlayerState } from "../shared/types";
 import { BADGE_COLORS, BADGE_TEXT, ERROR_REASONS, PROVIDER_LABELS, TOOLTIPS } from "../ui/tokens";
 
 export type IconState =
   | { kind: "idle" }
   | { kind: "working" }
-  | { kind: "speaking"; language: SupportedLanguage }
+  | { kind: "speaking"; language: SupportedLanguage; provider: VoiceProviderName }
   | { kind: "unknownLanguage" }
+  | { kind: "noFreeVoice" }
   | { kind: "error"; reason: string }
   | { kind: "off" };
 
@@ -28,11 +29,13 @@ function lookFor(state: IconState): IconLook {
       return {
         text: lang.badge,
         color: BADGE_COLORS.speaking,
-        title: TOOLTIPS.speaking(lang.nativeName, lang.englishName, PROVIDER_LABELS[VOICE_PROVIDER]),
+        title: TOOLTIPS.speaking(lang.nativeName, lang.englishName, PROVIDER_LABELS[state.provider]),
       };
     }
     case "unknownLanguage":
       return { text: BADGE_TEXT.unknownLanguage, color: BADGE_COLORS.unknownLanguage, title: TOOLTIPS.unknownLanguage };
+    case "noFreeVoice":
+      return { text: BADGE_TEXT.unknownLanguage, color: BADGE_COLORS.unknownLanguage, title: TOOLTIPS.noFreeVoice };
     case "error":
       return { text: BADGE_TEXT.error, color: BADGE_COLORS.error, title: TOOLTIPS.error(state.reason) };
     case "off":
@@ -65,17 +68,18 @@ export async function setLookEverywhere(masterEnabled: boolean): Promise<void> {
   await Promise.all(tabs.map((tab) => (tab.id === undefined ? undefined : setIconState(tab.id, look))));
 }
 
-/** The badge for the player's tab, driven only by PlayerState. */
-export function iconStateFor(state: PlayerState, masterEnabled: boolean): IconState {
+/** The badge for the player's tab, driven by PlayerState and the chosen voice's provider. */
+export function iconStateFor(state: PlayerState, masterEnabled: boolean, provider: VoiceProviderName): IconState {
   if (!masterEnabled) return { kind: "off" };
   switch (state.status) {
     case "working":
       return { kind: "working" };
     case "playing":
     case "paused":
-      return state.language ? { kind: "speaking", language: state.language } : { kind: "working" };
+      return state.language ? { kind: "speaking", language: state.language, provider } : { kind: "working" };
     case "error":
       if (state.error?.kind === "unknownLanguage") return { kind: "unknownLanguage" };
+      if (state.error?.kind === "noFreeVoice") return { kind: "noFreeVoice" };
       return { kind: "error", reason: ERROR_REASONS[state.error?.kind ?? "speechFailed"] };
     case "idle":
     case "ended":

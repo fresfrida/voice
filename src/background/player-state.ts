@@ -4,7 +4,7 @@ import { getSettings } from "../shared/settings";
 import type { PlayerState, PlayerUpdate } from "../shared/types";
 import type { SupportedLanguage } from "../config/languages";
 import { DEFAULT_SPEED } from "../config/constants";
-import { DEFAULT_VOICE_KEY } from "../config/voices";
+import { DEFAULT_VOICE_KEY, voiceByKey } from "../config/voices";
 import { globalLook, iconStateFor, setIconState } from "./icon-state";
 
 /** What is being spoken, kept so a pause can resume after a service-worker restart. */
@@ -104,12 +104,12 @@ export async function broadcast(): Promise<void> {
 }
 
 async function updateBadges(previous: PlayerState, next: PlayerState): Promise<void> {
-  const { masterEnabled } = await getSettings();
+  const { masterEnabled, voiceId } = await getSettings();
   if (previous.tabId !== null && previous.tabId !== next.tabId) {
     await ignoreClosedTab(() => setIconState(previous.tabId, globalLook(masterEnabled)));
   }
   if (next.tabId !== null) {
-    await ignoreClosedTab(() => setIconState(next.tabId, iconStateFor(next, masterEnabled)));
+    await ignoreClosedTab(() => setIconState(next.tabId, iconStateFor(next, masterEnabled, voiceByKey(voiceId).provider)));
   }
 }
 

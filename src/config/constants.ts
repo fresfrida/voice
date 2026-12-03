@@ -1,6 +1,3 @@
-/** Which voice speaks: "browser" is the free chrome.tts dev voice; "inworld" costs characters. */
-export const VOICE_PROVIDER: "browser" | "inworld" = "inworld";
-
 /** Inworld text-to-speech (one request returns the MP3 of one chunk; no word timestamps). */
 export const INWORLD_TTS_URL = "https://api.inworld.ai/tts/v1/voice";
 export const INWORLD_MODEL_ID = "inworld-tts-2";

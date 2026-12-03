@@ -1,6 +1,6 @@
 // Renders the popup from PlayerState. No Chrome calls and no decisions about playback:
 // every button only reports what the user pressed.
-import { SPEEDS, VOICE_PROVIDER, type Speed } from "../config/constants";
+import { SPEEDS, type Speed } from "../config/constants";
 import { VOICES, voiceByKey, type VoiceGroup } from "../config/voices";
 import { LANGUAGES, type SupportedLanguage } from "../config/languages";
 import type { PlayerState } from "../shared/types";
@@ -70,7 +70,7 @@ export function createView(root: HTMLElement, handlers: ViewHandlers): View {
     handlers.setLanguage(value as SupportedLanguage | "auto"),
   );
 
-  const groups: VoiceGroup[] = ["fun", "natural"];
+  const groups: VoiceGroup[] = ["free", "fun", "natural"];
   const voices = createVoicePicker(
     PLAYER_TEXT.voiceLabel,
     groups.map((group) => ({
@@ -117,10 +117,11 @@ export function createView(root: HTMLElement, handlers: ViewHandlers): View {
   };
 }
 
-/** "read aloud by Inworld · Robot", or the Chrome dev voice (whose presets only approximate a voice). */
+/** "read aloud by Inworld · Robot" for a paid voice, "read aloud by your computer's voice" for the free one. */
 function providerLine(voiceKey: string): string {
-  const line = PLAYER_TEXT.providerPrefix + PROVIDER_LABELS[VOICE_PROVIDER];
-  return VOICE_PROVIDER === "inworld" ? line + PLAYER_TEXT.providerVoiceSeparator + voiceByKey(voiceKey).label : line;
+  const voice = voiceByKey(voiceKey);
+  const line = PLAYER_TEXT.providerPrefix + PROVIDER_LABELS[voice.provider];
+  return voice.provider === "inworld" ? line + PLAYER_TEXT.providerVoiceSeparator + voice.label : line;
 }
 
 function statusText(state: PlayerState): string {

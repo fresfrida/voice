@@ -1,8 +1,14 @@
-// Free dev voice over chrome.tts. Produces sound; no network.
+// The computer's own voice over chrome.tts: free, no Inworld call. Used by the Standard voice.
 import { LANGUAGES } from "../config/languages";
 import type { VoiceProvider } from "./provider";
 
 export const browserProvider: VoiceProvider = {
+  /** True if an installed voice matches the language's primary subtag (zh-CN → any "zh" voice). */
+  async hasVoiceFor(lang) {
+    const primary = primarySubtag(LANGUAGES[lang].ttsLang);
+    const voices = await chrome.tts.getVoices();
+    return voices.some((voice) => voice.lang !== undefined && primarySubtag(voice.lang) === primary);
+  },
   speak(text, lang, voice, speed, events) {
     chrome.tts.speak(text, {
       lang: LANGUAGES[lang].ttsLang,
@@ -36,7 +42,7 @@ export const browserProvider: VoiceProvider = {
     return false; // chrome.tts can't change voice mid-utterance
   },
   prefetch() {
-    // Nothing to prefetch: the Chrome voice is local.
+    // Nothing to prefetch: the computer's voice is local.
   },
   pause() {
     chrome.tts.pause();
@@ -49,3 +55,7 @@ export const browserProvider: VoiceProvider = {
     chrome.tts.stop();
   },
 };
+
+function primarySubtag(tag: string): string {
+  return tag.split(/[-_]/)[0].toLowerCase();
+}

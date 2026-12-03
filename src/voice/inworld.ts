@@ -97,6 +97,9 @@ let creatingDocument: Promise<void> | null = null;
 const cache = new Map<string, ChunkAudio>();
 
 export const inworldProvider: VoiceProvider = {
+  async hasVoiceFor() {
+    return true; // every Inworld voice speaks every supported language
+  },
   speak(text, lang, voice, speed, events) {
     stopSession();
     const chunks = splitIntoChunks(text).map((chunk) => ({ ...chunk, audio: null, token: 0, controller: null }));
