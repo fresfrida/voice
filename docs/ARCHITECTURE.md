@@ -12,9 +12,12 @@ DECISIONS 17; it replaces the earlier no-popup design). The extension extracts t
 choice for that site) and reads it with Inworld text-to-speech in one of 8 original voices
 picked in the player (brief 06, DECISIONS 21). No translation tonight.
 
-While building and testing, a free stand-in voice (Chrome's built-in `chrome.tts`, using this
-Mac's system voices) is used instead, so development costs no Inworld characters.
-`VOICE_PROVIDER` in `src/config/constants.ts` switches between `"browser"` and `"inworld"`.
+The provider is picked per voice (brief 13, DECISIONS 35): each entry in `src/config/voices.ts`
+names its `provider`, and `providerFor(voice)` in `src/voice/providers.ts` is the one place that
+maps it to an implementation. The free **Standard** voice (`provider: "browser"`, the computer's
+own voices over `chrome.tts`) is the default and makes no network call; the 7 Inworld voices are
+paid and used only when picked. The Inworld key is still in the bundle until the server phase
+(see "Security: the API key").
 
 ## Where every piece runs
 
@@ -26,11 +29,11 @@ Mac's system voices) is used instead, so development costs no Inworld characters
 | Keyboard shortcut | `commands` `toggle-playback` (Alt/Option+Shift+V) | Play or pause on the active tab. |
 | Extraction | the active tab, injected on Play with `chrome.scripting.executeScript` | Uses `activeTab` (granted when the popup or shortcut is used on that tab). No "read all sites" permission. |
 | Orchestration, language choice, voice call | the background service worker | The one place the pipeline steps are chained, and the one place that calls the network. |
-| Audio, dev voice | `chrome.tts`, called from the service worker | Chrome plays it; no page or document needed. |
+| Audio, Standard (free) voice | `chrome.tts`, called from the service worker | Chrome plays it with the computer's voices; no page, document or network needed. |
 | Audio, Inworld | an offscreen document (reason `AUDIO_PLAYBACK`), `src/offscreen/` | See "Why offscreen" below. |
 | Settings | `chrome.storage.local` | Master switch, language per site, the chosen voice (`voiceId`, one for every language). |
 | Player state | `chrome.storage.session` | Current `PlayerState` and the text being read (for resume after a worker restart). Cleared when the browser closes. |
-| Feature flags, voice provider | `src/config/`, compiled into the bundle | |
+| Feature flags, voice list (with each voice's provider) | `src/config/`, compiled into the bundle | |
 | Backend, database, background jobs | none | |
 | Hosting | none | Loaded unpacked from `dist/`. |
 
@@ -59,8 +62,12 @@ Mac's system voices) is used instead, so development costs no Inworld characters
      Unsure but supported: read with the best guess. Unsupported (for example Japanese): state
      "error" (kind `unknownLanguage`), badge "?", the player asks to pick a language.
    - [Future translate step; not built.]
-   - Speak through the active voice provider (`VOICE_PROVIDER`):
-     - `browser`: `chrome.tts.speak(text, { lang, onEvent })`; `start` → "playing", `word`
+   - Speak through the chosen voice's provider (`providerFor(voice)`), which becomes the
+     active provider for pause, resume, speed and in-provider switches:
+     - `browser`: first `chrome.tts.getVoices()` must list a voice whose language has the same
+       primary subtag as the language's `ttsLang` (`zh-CN` matches any `zh` voice). None: state
+       "error" (kind `noFreeVoice`), badge "?", and the player suggests a fun voice; picking one
+       reads the page. Then `chrome.tts.speak(text, { lang, onEvent })`; `start` → "playing", `word`
        events → progress (`charIndex / text.length`), `end` → "ended", `error` → "error".
      - `inworld` (`src/voice/inworld.ts`): one `POST` with an `AbortController` (state stays
        "working" while it synthesizes), make sure the offscreen document exists, send it the
@@ -74,10 +81,12 @@ Mac's system voices) is used instead, so development costs no Inworld characters
    again from the start of the sentence that was playing, using the text saved in
    `storage.session` (DECISIONS 19); for Inworld that is one new request for the rest.
    **Voice change** while playing or paused, and a **language change** to a specific language,
-   switch from the current sentence (Inworld: see "Voice and language switch" below; the
-   Chrome dev voice speaks again from the sentence).
+   switch from the current sentence (Inworld to Inworld: see "Voice and language switch" below;
+   the Standard voice, and any switch between Standard and an Inworld voice, stops the old
+   provider and speaks again from the sentence with the new one).
 4. **Stop**, **master switch off**, **navigation** (`tabs.onUpdated` status "loading") and **tab
-   close**: `chrome.tts.stop()`, state back to ready (or empty), badge back to the global look.
+   close**: every provider is stopped (`chrome.tts.stop()` and the Inworld session), state back
+   to ready (or empty), badge back to the global look.
    While the master switch is off, every Play is refused before any network call.
 5. **Language** (player select): saves the language for this site's hostname ("Auto" clears
    it), and if this tab is being read, restarts the read in that language.
@@ -123,14 +132,15 @@ chunks (key: voice, Inworld id, language, text) makes switching back free and fa
 **Hover prefetch**: a chip hovered 200 ms (or focused) sends `prefetchVoice` at background
 priority (`scheduler.postTask`, else `setTimeout`); the worker synthesizes the current sentence
 in that voice into the cache, once per voice and chunk, only while playing, not during a
-switch, and with fewer than 2 requests in flight. The Chrome dev voice returns false from
-`switchVoice` and restarts from the sentence, as before.
+switch, and with fewer than 2 requests in flight, and only when the hovered voice uses the
+active provider (hovering a fun chip while Standard reads costs nothing). The Standard voice
+returns false from `switchVoice` and restarts from the sentence, as before.
 
 **Speed** (brief 07): `StoredSettings.speed` (0.5, 0.75, 1, 1.5, 2; `SPEEDS` in
 `constants.ts`), remembered for every page. Inworld: the offscreen `<audio>` element's
 `playbackRate` with `preservesPitch = true`, set on `play` and changed live by `setRate`, so a
 change is instant and costs no new request (Inworld's own `speakingRate` only covers 0.5–1.5).
-Progress uses media time, so it stays right at any speed. Chrome voice: `rate` = speed × the
+Progress uses media time, so it stays right at any speed. Standard voice: `rate` = speed × the
 voice preset's rate; a change while playing continues from the current sentence (chrome.tts
 can't change rate mid-utterance).
 
@@ -148,12 +158,12 @@ Audio from the start. If Web Audio fails, it plays dry without effects or fades,
 |---|---|---|
 | `src/extraction/` | `extractMainText(doc): ExtractedPage` | the DOM only. First the text a person sees on the live page (`visible.ts`: article root, first visible `h1`, visible `p`/`h2`/`h3`/`li`/`blockquote`; skips nav, aside, footer, header, figure, form, button, `aria-hidden`, and hidden or screen-reader-only text by `checkVisibility`, size and clip). Under 200 characters: `@mozilla/readability` on a clone, then `document.body.innerText`. |
 | `src/language/` | `detectLanguage(text, htmlLang): DetectedLanguage` | pure, no I/O |
-| `src/voice/` | `provider.ts`: `VoiceProvider` with `speak(text, lang, voice, events)`, `pause`, `resume`, `stop`; events start, progress (character index), end, interrupted, error. `browser.ts` (`chrome.tts`, applies the voice's `browser` pitch/rate) and `inworld.ts` | the only files that produce sound; `inworld.ts` is the only file that knows Inworld |
+| `src/voice/` | `provider.ts`: `VoiceProvider` with `hasVoiceFor(lang)`, `speak(text, lang, voice, events)`, `pause`, `resume`, `stop`; events start, progress (character index), end, interrupted, error. `browser.ts` (`chrome.tts`, applies the voice's `browser` pitch/rate), `inworld.ts`, and `providers.ts` (`providerFor(voice)`, `ALL_PROVIDERS`) | the only files that produce sound; `inworld.ts` is the only file that knows Inworld |
 | `src/offscreen/` | messages `play` (base64, start time, `fade`) / `enqueue` / `clearQueue` / `setRate` / `pause` / `resume` / `stop` (`src/shared/offscreen-messages.ts`); reports `playing`, `time`, `ended`, `error` | MP3 playback, effects and the switch fade only |
-| `src/config/voices.ts` | `VOICES` (8 entries: key, label, group, designPrompt, inworldVoiceId, browser preset), `DEFAULT_VOICE_KEY = "podcaster-f"`, `voiceByKey` | the one voice list |
+| `src/config/voices.ts` | `VOICES` (8 entries: key, label, group `free`/`fun`/`natural`, provider, designPrompt and inworldVoiceId for Inworld voices, browser preset), `DEFAULT_VOICE_KEY = "standard"`, `voiceByKey` | the one voice list |
 | `src/background/` | the orchestrator (player commands), `player-state.ts` (the one state, storage, port broadcast), icon state | chains the steps; checks flags and master switch |
 | `src/popup/` | `view.ts` renders `PlayerState` (no Chrome calls); `popup.ts` wires the port; `components/` (icon button, status line, language select, switch) | presentation only; values from `src/ui/tokens.css`, strings from `src/ui/tokens.ts` |
-| `src/config/` | `flags.ts`, `languages.ts` (the one language list, with voices), `constants.ts` (incl. `VOICE_PROVIDER`) | values only, no logic |
+| `src/config/` | `flags.ts`, `languages.ts` (the one language list, with voices), `constants.ts` | values only, no logic |
 | `src/shared/` | typed messages, stored settings, settings helper | types and storage access |
 
 Pipeline: **extract → language → [translate: future slot, `TRANSLATION` flag] → voice.**
@@ -187,8 +197,9 @@ No language-detection API.
 
 ## External calls
 
-Exactly one external service: **Inworld**, and only when `VOICE_PROVIDER = "inworld"`. While
-it is `"browser"`, the extension makes no external calls at all.
+Exactly one external service: **Inworld**, and only for the voices whose provider is
+`"inworld"` (picked by the user). While the Standard voice reads, the extension makes no
+external calls at all.
 
 - Synthesize (docs.inworld.ai, "Synthesize Speech"): `POST https://api.inworld.ai/tts/v1/voice`,
   headers `Authorization: Basic <key>` (the Base64 credentials from the Portal, sent as is) and
@@ -219,6 +230,9 @@ Dev only (`scripts/create-voices.mjs`, never in the extension), to create the 8 
   personal demo that is never shared or distributed.
 - Known direction if it is ever distributed: move the key behind a small proxy or backend that
   holds it and rate-limits; the extension calls the proxy. Not built tonight.
+- Brief 13 made the free Standard voice the default, but did **not** move the key: it stays in
+  the bundle (and is sent with every Inworld request) until the server phase. Every Inworld
+  voice still needs it.
 
 ## Feature flags
 
@@ -261,7 +275,7 @@ line up:
 |---|---|---|
 | HEAR: listen to the page or a selection | Click the icon, page read in its original language | Yes: extraction, language and the voice provider interface. HEAR adds the translate step before voice |
 | Translation engine between text and voice | Empty slot in the orchestrator, `TRANSLATION` flag off | Yes: Gemini fills the slot |
-| Browser speech first, hosted TTS optional | `browser` provider (`chrome.tts`) and `inworld` provider | Yes: the same switch |
+| Browser speech first, hosted TTS optional | Standard voice (`browser` provider, `chrome.tts`) is the default; `inworld` voices when picked | Yes: the provider is picked per voice |
 | One config file for the language list | `src/config/languages.ts` | Yes: the list grows |
 | Per-site or per-chat settings, set once | `languageBySite` in settings | Yes: same pattern for the outgoing language |
 | Choose-once language popup | No popup | Changes the trigger: Chrome does not fire `action.onClicked` when the action has a popup, so one-click read moves (for example to a page right-click "Listen", a keyboard shortcut, or the popup itself) |

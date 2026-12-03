@@ -33,7 +33,7 @@ language, then the title. 360 px wide.
 |                                          |
 | Language  [ 中文 · Chinese (detected) ▾ ] |  Auto / 中文 · Chinese / Bahasa Indonesia / English
 |                                          |
-| read aloud by Chrome voice (dev)         |  provider label, muted
+| read aloud by your computer's voice      |  provider label, muted
 +------------------------------------------+
 ```
 
@@ -47,6 +47,7 @@ language, then the title. 360 px wide.
 | Error | Play (retries) | the reason, in danger red | empty |
 | Can't read (chrome://, Web Store, PDF) | Play | "Can't read this kind of page" (red) | empty |
 | Unknown language | Play | "Can't tell this page's language. Pick one below" (red) | empty |
+| No free voice (Standard chosen, the computer has no voice for the language) | Play | "Your computer has no free voice for this language. Try a fun voice below" (red) | empty |
 | Off | all disabled except the switch | "Voice is off: no audio, no API calls" | empty |
 
 Tokens: ink `#1F3A5F` (mark, primary button, switch on, focus ring), teal `#0F766E` (progress),
@@ -65,7 +66,8 @@ Remembered for every page. Disabled when Voice is off. With Inworld the change i
 
 ## Voice picker (brief 06–07, TENTATIVE copy)
 
-Below Language: "Voice", then two labelled rows, "Fun" (Scary, Robot, Rapper: three equal chips; brief 07
+Below Language: "Voice", then three labelled rows. "Free" comes first (brief 13): one
+full-width chip, Standard, the computer's own voice, free and the default. Then "Fun" (Scary, Robot, Rapper: three equal chips; brief 07
 replaced Grumpy and Pup, brief 09 removed Kids) and
 "Natural" (Podcaster F, Female, Podcaster M, Male; the Owner renamed the reporters to podcasters, in brief 08 the Gentle voices to sweet Girlfriend and Boyfriend voices, and after brief 10 those labels to Female and Male). Four chips per row in an equal grid,
 each at least 44 px tall, 12 px text on one line (2 px side padding, -0.01em letter spacing); the selected chip is filled ink with white text, the
@@ -80,10 +82,17 @@ voice is not ready in 8 s, the old voice keeps reading, the chip and footer go b
 the status line shows "Couldn't switch voice. Try again." in red until the next voice or language switch, Play,
 Pause or Stop. While paused there is no spinner; the switch applies on Play. Resting the
 pointer on a chip for 200 ms (or focusing it) prepares that voice's current sentence, so the
-tap that follows is instant. Disabled when Voice is off. Footer: "read aloud by Inworld · <voice label>", or "read
-aloud by Chrome voice (dev)" while the free voice is active (its pitch/rate presets only
-approximate each voice). Robot also plays through a machine effect (ring modulation) with the
-Inworld voice.
+tap that follows is instant (only for voices of the provider that is reading: hovering a fun
+chip while Standard reads prepares nothing and costs nothing). Switching between Standard and
+an Inworld voice has no spinner: the old voice stops and the new one starts from the current
+sentence. Disabled when Voice is off. Footer: "read aloud by Inworld · <voice label>" for a
+paid voice, or "read aloud by your computer's voice" for Standard. Robot also plays through a
+machine effect (ring modulation) with the Inworld voice.
+
+**No free voice (brief 13):** if Standard is chosen and the computer has no voice for the
+page's language, nothing is read; the status line shows the reason above in red and the badge
+shows "?" in amber. The voice picker stays usable: tapping a fun or natural voice reads the
+page with it.
 
 ## Icon and badge
 
@@ -96,13 +105,14 @@ Inworld voice.
 |---|---|---|---|
 | Ready, ended | none | none | "Voice: open the player to read this page aloud" |
 | Working | "…" | `#B45309` (amber) | "Voice: getting the page ready…" |
-| Playing, paused | "中文" / "ID" / "EN" | `#0F766E` (teal) | "Voice: reading in 中文 · Chinese, read aloud by Chrome voice (dev)." |
+| Playing, paused | "中文" / "ID" / "EN" | `#0F766E` (teal) | "Voice: reading in 中文 · Chinese, read aloud by your computer's voice." (Standard) or "… read aloud by Inworld." |
 | Can't tell the language | "?" | `#B45309` | "Voice: can't tell this page's language. Pick one in the player." |
+| No free voice for the language | "?" | `#B45309` | "Voice: no free voice for this language on this computer." |
 | Error | "!" | `#B42318` (red) | "Voice: <reason>. Open the player to try again." |
 | Master switch off | "OFF" | `#6B665E` (grey) | "Voice is off: no audio, no API calls. Switch it on in the player." |
 
-The speaking tooltip and the player name the active provider ("Chrome voice (dev)" now,
-"Inworld" when `VOICE_PROVIDER = "inworld"`), so they never claim Inworld when it is not speaking.
+The speaking tooltip and the player name the chosen voice's provider ("your computer's voice"
+for Standard, "Inworld" for the others), so they never claim Inworld when it is not speaking.
 
 There is no right-click menu: the player is the one home for Play/Pause/Stop, language and the
 master switch. Shortcut: Alt+Shift+V (Option+Shift+V on Mac) plays or pauses the active tab.
