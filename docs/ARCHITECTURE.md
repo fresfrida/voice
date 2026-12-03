@@ -168,13 +168,13 @@ Audio from the start. If Web Audio fails, it plays dry without effects or fades,
 |---|---|---|
 | `src/extraction/` | `extractMainText(doc): ExtractedPage` | the DOM only. First the text a person sees on the live page (`visible.ts`: article root, first visible `h1`, visible `p`/`h2`/`h3`/`li`/`blockquote`; skips nav, aside, footer, header, figure, form, button, `aria-hidden`, and hidden or screen-reader-only text by `checkVisibility`, size and clip). Under 200 characters: `@mozilla/readability` on a clone, then `document.body.innerText`. |
 | `src/language/` | `detectLanguage(text, htmlLang): DetectedLanguage` | pure, no I/O |
-| `src/voice/` | `provider.ts`: `VoiceProvider` with `hasVoiceFor(lang)`, `speak(text, lang, voice, events)`, `pause`, `resume`, `stop`; events start, progress (character index), end, interrupted, error. `browser.ts` (`chrome.tts`, applies the voice's `browser` pitch/rate), `inworld.ts`, and `providers.ts` (`providerFor(voice)`, `ALL_PROVIDERS`) | the only files that produce sound; `inworld.ts` is the only file that knows Inworld |
+| `src/voice/` | `provider.ts`: `VoiceProvider` with `hasVoiceFor(lang)`, `speak(text, lang, voice, events)`, `pause`, `resume`, `stop`, `stopLeftover` (after a worker restart); events start, progress (character index), end, interrupted, error. `browser.ts` (`chrome.tts`, applies the voice's `browser` pitch/rate), `inworld.ts`, and `providers.ts` (`providerFor(voice)`, `ALL_PROVIDERS`, `silenceAfterRestart`) | the only files that produce sound; `inworld.ts` is the only file that knows Inworld |
 | `src/offscreen/` | messages `play` (base64, start time, `fade`) / `enqueue` / `clearQueue` / `setRate` / `pause` / `resume` / `stop` (`src/shared/offscreen-messages.ts`); reports `playing`, `time`, `ended`, `error` | MP3 playback, effects and the switch fade only |
 | `src/config/voices.ts` | `VOICES` (8 entries: key, label, group `free`/`fun`/`natural`, provider, designPrompt and inworldVoiceId for Inworld voices, browser preset), `DEFAULT_VOICE_KEY = "standard"`, `voiceByKey` | the one voice list |
 | `src/background/` | the orchestrator (player commands), `player-state.ts` (the one state, storage, port broadcast), icon state | chains the steps; checks flags and master switch |
 | `src/popup/` | `view.ts` renders `PlayerState` (no Chrome calls); `popup.ts` wires the port; `components/` (icon button, status line, language select, switch) | presentation only; values from `src/ui/tokens.css`, strings from `src/ui/tokens.ts` |
 | `src/config/` | `flags.ts`, `languages.ts` (the one language list, with voices), `constants.ts` | values only, no logic |
-| `src/shared/` | typed messages, stored settings, settings helper | types and storage access |
+| `src/shared/` | typed messages, stored settings, settings helper, `validate.ts` (sender and payload checks for every message) | types, storage access, message checks |
 
 Pipeline: **extract → language → [translate: future slot, `TRANSLATION` flag] → voice.**
 Because the orchestrator is the only place the steps are chained, a future translation module
