@@ -67,7 +67,7 @@ export const browserProvider: VoiceProvider = {
  */
 async function localVoiceFor(lang: SupportedLanguage): Promise<string | null> {
   const wanted = normalize(LANGUAGES[lang].ttsLang);
-  const local = (await chrome.tts.getVoices()).filter((voice) => voice.remote !== true && voice.voiceName && voice.lang);
+  const local = (await installedVoices()).filter((voice) => voice.remote !== true && voice.voiceName && voice.lang);
   const exact = local.find((voice) => normalize(voice.lang!) === wanted);
   const sameLanguage = local.find((voice) => primarySubtag(voice.lang!) === primarySubtag(wanted));
   return (exact ?? sameLanguage)?.voiceName ?? null;
@@ -119,6 +119,24 @@ function speakChunk(read: Read, index: number): void {
     const err = chrome.runtime.lastError;
     if (err && live()) events.onError(err.message ?? "speech failed");
   });
+}
+
+/** Retries for an empty voice list: 8 × 200 ms, about 1.6 s. */
+const VOICE_LIST_RETRIES = 8;
+const VOICE_LIST_RETRY_MS = 200;
+
+/**
+ * Chrome's voice list. Right after Chrome starts it is empty for a moment (seen on macOS), which
+ * would wrongly say this computer has no voice: an empty list is asked again for about 1.6 s.
+ * A non-empty list is used at once.
+ */
+async function installedVoices(): Promise<chrome.tts.TtsVoice[]> {
+  let voices = await chrome.tts.getVoices();
+  for (let retry = 0; voices.length === 0 && retry < VOICE_LIST_RETRIES; retry++) {
+    await new Promise((resolve) => setTimeout(resolve, VOICE_LIST_RETRY_MS));
+    voices = await chrome.tts.getVoices();
+  }
+  return voices;
 }
 
 /** "zh_CN" → "zh-cn", so Chrome's and the config's spellings compare equal. */
