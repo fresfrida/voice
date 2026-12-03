@@ -73,7 +73,9 @@ paid and used only when picked. The Inworld key is still in the bundle until the
        first local voice whose tag is exactly the language's `ttsLang` (`zh-CN`), else the first
        with the same primary subtag (`zh-TW`), in Chrome's order (the system default comes first).
        Online voices such as Chrome's "Google …" voices never speak Standard, because they would
-       send the page text to Google. None: state "error" (kind `noFreeVoice`), badge "?", and the
+       send the page text to Google. Right after Chrome starts, `getVoices()` returns an empty list
+       for a moment, so an empty list is asked again every 200 ms, up to 8 times (about 1.6 s;
+       brief 15b), before deciding; a non-empty list is used at once. None: state "error" (kind `noFreeVoice`), badge "?", and the
        player says the language needs a premium voice; picking one reads the page. Then the
        text is spoken sentence by sentence (brief 15), with the same chunks as Inworld
        (`splitIntoChunks`, `src/voice/chunks.ts`): `chrome.tts.speak(chunk, { voiceName, lang,
