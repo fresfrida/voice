@@ -66,7 +66,7 @@ paid and used only when picked. The Inworld key is still in the bundle until the
      active provider for pause, resume, speed and in-provider switches:
      - `browser`: first `chrome.tts.getVoices()` must list a voice whose language has the same
        primary subtag as the language's `ttsLang` (`zh-CN` matches any `zh` voice). None: state
-       "error" (kind `noFreeVoice`), badge "?", and the player suggests a fun voice; picking one
+       "error" (kind `noFreeVoice`), badge "?", and the player says the language needs a premium voice; picking one
        reads the page. Then `chrome.tts.speak(text, { lang, onEvent })`; `start` → "playing", `word`
        events → progress (`charIndex / text.length`), `end` → "ended", `error` → "error".
      - `inworld` (`src/voice/inworld.ts`): one `POST` with an `AbortController` (state stays
