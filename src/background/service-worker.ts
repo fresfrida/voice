@@ -1,5 +1,6 @@
 import { getSettings } from "../shared/settings";
-import { PLAYER_PORT_NAME, type PlayerCommand } from "../shared/types";
+import { PLAYER_PORT_NAME } from "../shared/types";
+import { isFromPopup, parsePlayerCommand } from "../shared/validate";
 import { setLookEverywhere } from "./icon-state";
 import { handleCommand, stopIfReading, togglePlayback } from "./orchestrator";
 import { addPort, broadcast, removePort } from "./player-state";
@@ -15,9 +16,16 @@ chrome.runtime.onInstalled.addListener(() => void showMasterLook());
 chrome.runtime.onStartup.addListener(() => void showMasterLook());
 
 // The popup player connects, names its tab, and sends commands; state comes back on the same port.
+// Only our own popup may connect, and only valid commands are acted on.
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== PLAYER_PORT_NAME) return;
-  port.onMessage.addListener(async (command: PlayerCommand) => {
+  if (!isFromPopup(port.sender)) {
+    port.disconnect();
+    return;
+  }
+  port.onMessage.addListener(async (raw: unknown) => {
+    const command = parsePlayerCommand(raw);
+    if (!command) return;
     addPort(port, command.tabId);
     await handleCommand(command);
     await broadcast();

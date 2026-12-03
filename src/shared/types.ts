@@ -84,3 +84,5 @@ export interface PlayerUpdate {
 }
 
 export const PLAYER_PORT_NAME = "voice-player";
+/** The popup player page, as in the manifest's `default_popup`. */
+export const POPUP_PATH = "popup/popup.html";

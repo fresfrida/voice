@@ -1,6 +1,9 @@
 // Messages between the service worker and the offscreen audio player. Runtime messages are JSON,
 // so audio travels as base64.
 
+/** The offscreen audio document. */
+export const OFFSCREEN_PATH = "offscreen/offscreen.html";
+
 /** Service worker → offscreen document. */
 /** A playback effect applied in the offscreen document; null plays the audio dry. */
 export type OffscreenEffect = "robot" | null;

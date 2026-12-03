@@ -2,6 +2,7 @@
 // It only has chrome.runtime, so everything arrives by message; it never reads storage.
 import type { OffscreenCommand, OffscreenEffect, OffscreenEvent, OffscreenEventBody, OffscreenReply } from "../shared/offscreen-messages";
 import { SWITCH_FADE_MS } from "../config/constants";
+import { isFromExtension } from "../shared/validate";
 import { connectRobotEffect } from "./robot-effect";
 
 const audio = new Audio();
@@ -150,8 +151,9 @@ function unload(): void {
   currentId = -1;
 }
 
-chrome.runtime.onMessage.addListener((message: OffscreenCommand, _sender, sendResponse: (reply: OffscreenReply) => void) => {
-  if (message?.target !== "offscreen") return;
+chrome.runtime.onMessage.addListener((message: OffscreenCommand, sender, sendResponse: (reply: OffscreenReply) => void) => {
+  // Commands come only from this extension's service worker, never from a page.
+  if (message?.target !== "offscreen" || !isFromExtension(sender)) return;
   switch (message.type) {
     case "play": {
       queued = null;

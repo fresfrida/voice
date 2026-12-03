@@ -16,11 +16,11 @@ import {
 } from "../config/constants";
 import { LANGUAGES, type SupportedLanguage } from "../config/languages";
 import type { VoiceEntry } from "../config/voices";
-import type { OffscreenCommand, OffscreenEffect, OffscreenEvent, OffscreenReply } from "../shared/offscreen-messages";
+import { OFFSCREEN_PATH, type OffscreenCommand, type OffscreenEffect, type OffscreenReply } from "../shared/offscreen-messages";
+import { isFromOffscreen, parseOffscreenEvent } from "../shared/validate";
 import { splitIntoChunks, type TextChunk } from "./chunks";
 import type { SpeakEvents, SwitchOutcome, VoiceProvider } from "./provider";
 
-const OFFSCREEN_PATH = "offscreen/offscreen.html";
 /** Never more than this many synthesis requests in flight (the chunks ahead). */
 const MAX_IN_FLIGHT = CHUNKS_AHEAD;
 
@@ -270,8 +270,11 @@ function enqueueNextIfReady(s: Session): void {
 }
 
 /** Events from the offscreen document. Registered at the top level so they wake the worker. */
-chrome.runtime.onMessage.addListener((message: OffscreenEvent) => {
-  if (message?.target !== "service-worker" || message.source !== "offscreen") return;
+chrome.runtime.onMessage.addListener((raw: unknown, sender) => {
+  // Only our offscreen document, with known values; anything else is ignored.
+  if (!isFromOffscreen(sender)) return;
+  const message = parseOffscreenEvent(raw);
+  if (!message) return;
   const s = session;
   if (!s) return;
   const index = indexOf(s, message.id);

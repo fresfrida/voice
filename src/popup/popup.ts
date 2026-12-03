@@ -25,11 +25,15 @@ async function main(): Promise<void> {
 
   function connect(): chrome.runtime.Port {
     const next = chrome.runtime.connect({ name: PLAYER_PORT_NAME });
+    let accepted = false;
     next.onMessage.addListener((update: PlayerUpdate) => {
+      accepted = true;
       if (update.type === "state") view.render(update.state);
     });
-    // The service worker can restart; reconnect and ask for the state again.
+    // The service worker can restart; reconnect and ask for the state again. A port it refused
+    // (this page opened in a tab, not as the popup) never got a state: don't retry in a loop.
     next.onDisconnect.addListener(() => {
+      if (!accepted) return;
       port = connect();
       send({ type: "getState", tabId: tabId! });
     });
