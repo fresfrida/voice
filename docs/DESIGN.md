@@ -47,7 +47,7 @@ language, then the title. 360 px wide.
 | Error | Play (retries) | the reason, in danger red | empty |
 | Can't read (chrome://, Web Store, PDF) | Play | "Can't read this kind of page" (red) | empty |
 | Unknown language | Play | "Can't tell this page's language. Pick one below" (red) | empty |
-| No free voice (Standard chosen, the computer has no voice for the language) | Play | "Your computer has no free voice for this language. Try a fun voice below" (red) | empty |
+| No free voice (Standard chosen, the computer has no voice for the language) | Play | "This language needs a premium voice" (muted grey, a notice, not an error) | empty |
 | Off | all disabled except the switch | "Voice is off: no audio, no API calls" | empty |
 
 Tokens: ink `#1F3A5F` (mark, primary button, switch on, focus ring), teal `#0F766E` (progress),
@@ -90,9 +90,11 @@ paid voice, or "read aloud by your computer's voice" for Standard. Robot also pl
 machine effect (ring modulation) with the Inworld voice.
 
 **No free voice (brief 13):** if Standard is chosen and the computer has no voice for the
-page's language, nothing is read; the status line shows the reason above in red and the badge
-shows "?" in amber. The voice picker stays usable: tapping a fun or natural voice reads the
-page with it.
+page's language, nothing is read; the status line shows "This language needs a premium voice"
+in the muted grey (brief 13b: a notice, not an error; every other error stays red) and the badge
+shows "?" in amber. The voice picker stays usable: tapping any premium voice (every Inworld
+voice, in the Fun and Natural rows) reads the page with it. Tiers: Standard is **Free**, every
+Inworld voice is **Premium**; the row labels stay Free / Fun / Natural.
 
 ## Icon and badge
 
@@ -107,7 +109,7 @@ page with it.
 | Working | "…" | `#B45309` (amber) | "Voice: getting the page ready…" |
 | Playing, paused | "中文" / "ID" / "EN" | `#0F766E` (teal) | "Voice: reading in 中文 · Chinese, read aloud by your computer's voice." (Standard) or "… read aloud by Inworld." |
 | Can't tell the language | "?" | `#B45309` | "Voice: can't tell this page's language. Pick one in the player." |
-| No free voice for the language | "?" | `#B45309` | "Voice: no free voice for this language on this computer." |
+| No free voice for the language | "?" | `#B45309` | "Voice: this language needs a premium voice. Pick one in the player." |
 | Error | "!" | `#B42318` (red) | "Voice: <reason>. Open the player to try again." |
 | Master switch off | "OFF" | `#6B665E` (grey) | "Voice is off: no audio, no API calls. Switch it on in the player." |
 
