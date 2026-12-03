@@ -5,8 +5,13 @@ export const INWORLD_AUDIO_ENCODING = "MP3";
 /** 64 kbps keeps payloads small; plenty for speech. */
 export const INWORLD_BIT_RATE = 64000;
 
-/** Inworld allows 2,000 characters per request; reads are capped below that. */
-export const MAX_CHARS = 1500;
+/**
+ * A safety ceiling, not a reading limit: a broken page with endless text stops here (200,000
+ * characters is several hours of listening). The whole article is read; nothing tells the user
+ * when this is hit. Inworld's 2,000-character request limit no longer applies, since every
+ * request is one sentence (src/voice/chunks.ts).
+ */
+export const MAX_READ_CHARS = 200_000;
 
 /**
  * How Pause works. "native": chrome.tts.pause()/resume().

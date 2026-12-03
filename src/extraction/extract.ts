@@ -1,6 +1,6 @@
 // Pulls the main readable text out of a page. Knows about the DOM only.
 import { Readability } from "@mozilla/readability";
-import { MAX_CHARS } from "../config/constants";
+import { MAX_READ_CHARS } from "../config/constants";
 import type { ExtractedPage } from "../shared/types";
 import { extractVisibleText } from "./visible";
 
@@ -14,7 +14,7 @@ export function extractMainText(doc: Document): ExtractedPage {
   const visible = extractVisibleText(doc);
   if (visible.text.length >= MIN_VISIBLE_CHARS) {
     return {
-      text: capAtSentence(visible.text, MAX_CHARS),
+      text: capAtSentence(visible.text, MAX_READ_CHARS),
       title: (visible.title || doc.title || "").trim(),
       htmlLang: doc.documentElement.lang || "",
       url: doc.URL,
@@ -28,7 +28,7 @@ function extractWithReadability(doc: Document): ExtractedPage {
   const article = new Readability(doc.cloneNode(true) as Document).parse();
   const raw = article?.textContent?.trim() ? article.textContent : bodyText(doc);
   return {
-    text: capAtSentence(collapseWhitespace(raw), MAX_CHARS),
+    text: capAtSentence(collapseWhitespace(raw), MAX_READ_CHARS),
     title: (article?.title || doc.title || "").trim(),
     htmlLang: doc.documentElement.lang || "",
     url: doc.URL,

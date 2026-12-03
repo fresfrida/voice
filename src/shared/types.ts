@@ -18,7 +18,7 @@ export const DEFAULT_SETTINGS: StoredSettings = {
   speed: DEFAULT_SPEED,
 };
 
-/** What extraction returns from the tab. `text` is already capped at MAX_CHARS. */
+/** What extraction returns from the tab. `text` stops at the MAX_READ_CHARS safety ceiling (ending at a sentence). */
 export interface ExtractedPage {
   text: string;
   title: string;
