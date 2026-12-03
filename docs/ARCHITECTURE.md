@@ -15,7 +15,7 @@ picked in the player (brief 06, DECISIONS 21). No translation tonight.
 The provider is picked per voice (brief 13, DECISIONS 35): each entry in `src/config/voices.ts`
 names its `provider`, and `providerFor(voice)` in `src/voice/providers.ts` is the one place that
 maps it to an implementation. The free **Standard** voice (`provider: "browser"`, the computer's
-own voices over `chrome.tts`) is the default and makes no network call; the 7 Inworld voices are
+own voices over `chrome.tts`, on-device only) is the default and makes no network call; the 7 Inworld voices are
 paid and used only when picked. The Inworld key is still in the bundle until the server phase
 (see "Security: the API key").
 
@@ -64,10 +64,14 @@ paid and used only when picked. The Inworld key is still in the bundle until the
    - [Future translate step; not built.]
    - Speak through the chosen voice's provider (`providerFor(voice)`), which becomes the
      active provider for pause, resume, speed and in-provider switches:
-     - `browser`: first `chrome.tts.getVoices()` must list a voice whose language has the same
-       primary subtag as the language's `ttsLang` (`zh-CN` matches any `zh` voice). None: state
-       "error" (kind `noFreeVoice`), badge "?", and the player says the language needs a premium voice; picking one
-       reads the page. Then `chrome.tts.speak(text, { lang, onEvent })`; `start` → "playing", `word`
+     - `browser` (on-device only, brief 14): `chrome.tts.getVoices()` must list a **local** voice
+       (`remote !== true`) for the language. It picks one by name, the same way every time: the
+       first local voice whose tag is exactly the language's `ttsLang` (`zh-CN`), else the first
+       with the same primary subtag (`zh-TW`), in Chrome's order (the system default comes first).
+       Online voices such as Chrome's "Google …" voices never speak Standard, because they would
+       send the page text to Google. None: state "error" (kind `noFreeVoice`), badge "?", and the
+       player says the language needs a premium voice; picking one reads the page. Then
+       `chrome.tts.speak(text, { voiceName, lang, onEvent })`; `start` → "playing", `word`
        events → progress (`charIndex / text.length`), `end` → "ended", `error` → "error".
      - `inworld` (`src/voice/inworld.ts`): one `POST` with an `AbortController` (state stays
        "working" while it synthesizes), make sure the offscreen document exists, send it the
@@ -80,6 +84,12 @@ paid and used only when picked. The Inworld key is still in the bundle until the
    restarted while paused (the utterance is gone), or `PAUSE_METHOD = "restart"`, Play speaks
    again from the start of the sentence that was playing, using the text saved in
    `storage.session` (DECISIONS 19); for Inworld that is one new request for the rest.
+   **Worker restart during a read** (brief 14): the new worker finds the stored state "playing",
+   shows it as paused, and before handling any command calls `silenceAfterRestart()`
+   (`src/voice/providers.ts`), which asks every provider to `stopLeftover()`: `chrome.tts.stop()`,
+   and for Inworld, if an offscreen document exists that no session owns, `stop` then close it.
+   `player-state.ts` only reports that a read was cut off; the orchestrator does the silencing,
+   so player state keeps no voice code.
    **Voice change** while playing or paused, and a **language change** to a specific language,
    switch from the current sentence (Inworld to Inworld: see "Voice and language switch" below;
    the Standard voice, and any switch between Standard and an Inworld voice, stops the old
@@ -233,6 +243,22 @@ Dev only (`scripts/create-voices.mjs`, never in the extension), to create the 8 
 - Brief 13 made the free Standard voice the default, but did **not** move the key: it stays in
   the bundle (and is sent with every Inworld request) until the server phase. Every Inworld
   voice still needs it.
+
+## Security: who may send what (brief 14, review 01 S1)
+
+Nothing outside the extension can reach its listeners (no `externally_connectable`, no
+`onMessageExternal`). Inside it, `src/shared/validate.ts` is the one place that decides what is
+trusted; anything else is dropped without an error.
+
+| Listener | Accepts only from | Values |
+|---|---|---|
+| Player port (`voice-player`, service worker) | this extension's popup page (`popup/popup.html`, same id), **not a tab**; any other sender is disconnected | `parsePlayerCommand`: one of the 9 command types; `tabId` a non-negative integer; `language` in `LANGUAGES` or `"auto"`; `speed` in `SPEEDS`; `voiceKey` in `VOICES`; `enabled` a boolean. The command is rebuilt from these fields only |
+| Audio events (service worker, `inworld.ts`) | the offscreen document (`offscreen/offscreen.html`, same id, not a tab) | `parseOffscreenEvent`: integer `id`, a known `event`, finite `currentTime`/`duration`, string `message` |
+| Offscreen commands (offscreen document) | this extension, not a tab (the service worker) | the fixed command set it handles |
+| Keyboard shortcut, tab events | Chrome itself | unchanged |
+
+The popup reconnects after a worker restart only if its port had been accepted, so a refused
+port (the popup page opened in a tab) does not retry in a loop.
 
 ## Feature flags
 

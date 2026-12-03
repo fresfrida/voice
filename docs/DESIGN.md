@@ -47,7 +47,7 @@ language, then the title. 360 px wide.
 | Error | Play (retries) | the reason, in danger red | empty |
 | Can't read (chrome://, Web Store, PDF) | Play | "Can't read this kind of page" (red) | empty |
 | Unknown language | Play | "Can't tell this page's language. Pick one below" (red) | empty |
-| No free voice (Standard chosen, the computer has no voice for the language) | Play | "This language needs a premium voice" (muted grey, a notice, not an error) | empty |
+| No free voice (Standard chosen, no voice on this computer for the language; online voices don't count) | Play | "This language needs a premium voice" (muted grey, a notice, not an error) | empty |
 | Off | all disabled except the switch | "Voice is off: no audio, no API calls" | empty |
 
 Tokens: ink `#1F3A5F` (mark, primary button, switch on, focus ring), teal `#0F766E` (progress),
@@ -90,7 +90,9 @@ paid voice, or "read aloud by your computer's voice" for Standard. Robot also pl
 machine effect (ring modulation) with the Inworld voice.
 
 **No free voice (brief 13):** if Standard is chosen and the computer has no voice for the
-page's language, nothing is read; the status line shows "This language needs a premium voice"
+page's language, nothing is read. Only voices on this computer count: online voices (Chrome's
+"Google …" voices) would send the page text off the machine, so they never speak Standard
+(brief 14); the status line shows "This language needs a premium voice"
 in the muted grey (brief 13b: a notice, not an error; every other error stays red) and the badge
 shows "?" in amber. The voice picker stays usable: tapping any premium voice (every Inworld
 voice, in the Fun and Natural rows) reads the page with it. Tiers: Standard is **Free**, every
