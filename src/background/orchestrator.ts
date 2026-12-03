@@ -1,7 +1,7 @@
 // Player commands, and the one place the pipeline steps are chained:
 // extract → language → [translate: future] → voice.
 import { FLAGS } from "../config/flags";
-import { PAUSE_METHOD } from "../config/constants";
+import { LANGUAGE_SAMPLE_CHARS, PAUSE_METHOD } from "../config/constants";
 import type { SupportedLanguage } from "../config/languages";
 import { detectLanguage } from "../language/detect";
 import { getSettings, updateSettings } from "../shared/settings";
@@ -111,7 +111,7 @@ async function startRead(tabId: number): Promise<void> {
 
   const hostname = safeHostname(page.url);
   const siteChoice = (await getSettings()).languageBySite[hostname];
-  const detected = siteChoice ? null : detectLanguage(page.text, page.htmlLang);
+  const detected = siteChoice ? null : detectLanguage(page.text.slice(0, LANGUAGE_SAMPLE_CHARS), page.htmlLang);
   const withPage: PlayerState = { ...base, status: "working", progress: null, title: page.title || base.title, hostname: hostname || base.hostname };
   if (detected?.code === "unsupported") return fail(withPage, { kind: "unknownLanguage" });
   const language = siteChoice ?? (detected!.code as SupportedLanguage);

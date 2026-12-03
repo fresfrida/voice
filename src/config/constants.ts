@@ -12,6 +12,11 @@ export const INWORLD_BIT_RATE = 64000;
  * request is one sentence (src/voice/chunks.ts).
  */
 export const MAX_READ_CHARS = 200_000;
+/**
+ * Language detection looks at the start of the text only (the same window as the old 1,500 cap),
+ * so a quote in another script deep in a long article doesn't change the language.
+ */
+export const LANGUAGE_SAMPLE_CHARS = 1500;
 
 /**
  * How Pause works. "native": chrome.tts.pause()/resume().
