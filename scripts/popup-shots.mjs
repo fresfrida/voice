@@ -38,6 +38,8 @@ const STATES = {
   "playing-robot": { ...base, status: "playing", progress: 0.42, voiceKey: "robot", speed: 1.5 },
   switching: { ...base, status: "playing", progress: 0.3, voiceKey: "robot", pendingVoice: "robot" },
   "switch-failed": { ...base, status: "playing", progress: 0.35, notice: "switchFailed" },
+  "playing-standard": { ...base, status: "playing", progress: 0.42, voiceKey: "standard" },
+  "no-free-voice": { ...base, status: "error", progress: 0, language: "ta", voiceKey: "standard", error: { kind: "noFreeVoice" } },
 };
 
 function installStub(state) {
