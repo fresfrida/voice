@@ -41,6 +41,9 @@ export const browserProvider: VoiceProvider = {
     speakToken++;
     chrome.tts.stop();
   },
+  async stopLeftover() {
+    browserProvider.stop(); // chrome.tts outlives the worker; its old utterance has no listener any more
+  },
 };
 
 /**

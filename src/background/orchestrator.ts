@@ -9,7 +9,7 @@ import type { ExtractedPage, PlayerCommand, PlayerError, PlayerState } from "../
 import { type Speed } from "../config/constants";
 import { voiceByKey } from "../config/voices";
 import type { SwitchOutcome, VoiceProvider } from "../voice/provider";
-import { ALL_PROVIDERS, providerFor } from "../voice/providers";
+import { ALL_PROVIDERS, providerFor, silenceAfterRestart } from "../voice/providers";
 import { setLookEverywhere } from "./icon-state";
 import {
   EMPTY_STATE,
@@ -43,8 +43,16 @@ let active: VoiceProvider = providerFor(voiceByKey(undefined));
 
 setViewFor(viewFor);
 
+/**
+ * The saved state is loaded and, if a worker restart cut off a read, its audio is silenced
+ * (playback is shown as paused; Play speaks again from the sentence). Runs when the worker starts.
+ */
+const started: Promise<void> = ready.then(async (cutOffWhilePlaying) => {
+  if (cutOffWhilePlaying) await silenceAfterRestart();
+});
+
 export async function handleCommand(command: PlayerCommand): Promise<void> {
-  await ready;
+  await started;
   switch (command.type) {
     case "getState":
       return; // the caller already registered the port; broadcast happens below
@@ -69,7 +77,7 @@ export async function handleCommand(command: PlayerCommand): Promise<void> {
 
 /** Keyboard shortcut: pause if this tab is playing, else play (start or resume). */
 export async function togglePlayback(tabId: number): Promise<void> {
-  await ready;
+  await started;
   const state = getState();
   if (state.tabId === tabId && state.status === "playing") return pause(tabId);
   return play(tabId);
@@ -295,7 +303,7 @@ async function stop(tabId: number): Promise<void> {
 
 /** Navigation or tab close: stop if this tab is the one being read. */
 export async function stopIfReading(tabId: number): Promise<void> {
-  await ready;
+  await started;
   if (getState().tabId !== tabId) return;
   await silence();
   setReading(null);

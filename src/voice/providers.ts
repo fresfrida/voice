@@ -15,3 +15,8 @@ export function providerFor(voice: VoiceEntry): VoiceProvider {
 
 /** Every provider, so a stop can silence whichever one is playing. */
 export const ALL_PROVIDERS: readonly VoiceProvider[] = Object.values(PROVIDERS);
+
+/** After a worker restart cut off a read: silence whatever any provider left playing. */
+export async function silenceAfterRestart(): Promise<void> {
+  await Promise.all(ALL_PROVIDERS.map((provider) => provider.stopLeftover()));
+}

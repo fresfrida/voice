@@ -35,6 +35,11 @@ export interface VoiceProvider {
   /** Synthesizes the next part in this voice ahead of a likely tap (no-op if unsupported). */
   prefetch(voice: VoiceEntry, lang: SupportedLanguage): void;
   pause(): void;
+  /**
+   * After a service-worker restart: silence audio the previous worker left playing, which stop()
+   * can't reach because that worker's state is gone.
+   */
+  stopLeftover(): Promise<void>;
   /** Resumes the paused utterance. False if it can't (the caller then speaks again from the sentence). */
   resume(): Promise<boolean>;
   stop(): void;

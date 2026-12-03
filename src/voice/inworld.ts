@@ -218,6 +218,15 @@ export const inworldProvider: VoiceProvider = {
   stop() {
     stopSession();
   },
+  async stopLeftover() {
+    // The old worker's session is gone, so an offscreen document still open belongs to no read.
+    if (session) return;
+    const url = chrome.runtime.getURL(OFFSCREEN_PATH);
+    const existing = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT], documentUrls: [url] });
+    if (existing.length === 0) return;
+    await send({ target: "offscreen", type: "stop" });
+    await closeOffscreenDocument();
+  },
 };
 
 /** Synthesizes a chunk (from the cache if possible) and plays or queues it when it arrives. */

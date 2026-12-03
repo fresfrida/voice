@@ -44,21 +44,24 @@ export function setViewFor(fn: (tabId: number) => Promise<PlayerState>): void {
   viewFor = fn;
 }
 
-/** Resolves once the state saved before a service-worker restart is loaded. */
-export const ready: Promise<void> = (async () => {
+/**
+ * Resolves once the state saved before a service-worker restart is loaded: true if a read was
+ * playing when the old worker stopped (its audio may still be sounding; the orchestrator silences it).
+ */
+export const ready: Promise<boolean> = (async () => {
   const stored = (await chrome.storage.session.get(STORAGE_KEY))[STORAGE_KEY] as
     | { state: PlayerState; reading: ReadingContext | null }
     | undefined;
-  if (!stored) return;
+  if (!stored) return false;
   state = stored.state;
   reading = stored.reading;
   // This worker restarted, so callbacks of any earlier utterance are gone.
   if (state.status === "playing") {
-    chrome.tts.stop();
     state = { ...state, status: "paused" };
-  } else if (state.status === "working") {
-    state = { ...state, status: "idle", progress: 0 };
+    return true;
   }
+  if (state.status === "working") state = { ...state, status: "idle", progress: 0 };
+  return false;
 })();
 
 export function getState(): PlayerState {
