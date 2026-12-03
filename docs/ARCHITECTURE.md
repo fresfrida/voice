@@ -32,7 +32,7 @@ paid and used only when picked. The Inworld key is still in the bundle until the
 | Audio, Standard (free) voice | `chrome.tts`, called from the service worker | Chrome plays it with the computer's voices; no page, document or network needed. |
 | Audio, Inworld | an offscreen document (reason `AUDIO_PLAYBACK`), `src/offscreen/` | See "Why offscreen" below. |
 | Settings | `chrome.storage.local` | Master switch, language per site, the chosen voice (`voiceId`, one for every language). |
-| Player state | `chrome.storage.session` | Current `PlayerState` and the text being read (for resume after a worker restart). Cleared when the browser closes. |
+| Player state | `chrome.storage.session` | Two keys (brief 15): `voicePlayer` holds the current `PlayerState` and the reading position (language, offset, character index), written on every change; `voiceReadingText` holds the text being read, written once per read and removed when the read ends or stops. Both are needed to resume after a worker restart; a position without its text reads from the start. Cleared when the browser closes. |
 | Feature flags, voice list (with each voice's provider) | `src/config/`, compiled into the bundle | |
 | Backend, database, background jobs | none | |
 | Hosting | none | Loaded unpacked from `dist/`. |
@@ -57,8 +57,12 @@ paid and used only when picked. The Inworld key is still in the bundle until the
 2. **Play** (popup button or the shortcut): if this tab is paused, resume. Otherwise start:
    - Checks: master switch on and `HEAR` flag on. Otherwise state "off", no network call.
    - State "working". Inject extraction into the tab. It returns
-     `{ text, title, htmlLang, url, method }`, text capped at `MAX_CHARS` (1,500).
-   - Language: the user's choice for this site if set, else `detectLanguage(text, htmlLang)`.
+     `{ text, title, htmlLang, url, method }`. The whole article is read (brief 15): the text
+     stops only at `MAX_READ_CHARS` (200,000), a hidden safety ceiling against broken pages with
+     endless text, cut at a sentence end. Nothing is shown when it is hit.
+   - Language: the user's choice for this site if set, else `detectLanguage(text, htmlLang)` on
+     the first `LANGUAGE_SAMPLE_CHARS` (1,500) characters, so a quote in another script deep in
+     a long article doesn't change the language.
      Unsure but supported: read with the best guess. Unsupported (for example Japanese): state
      "error" (kind `unknownLanguage`), badge "?", the player asks to pick a language.
    - [Future translate step; not built.]
@@ -70,9 +74,20 @@ paid and used only when picked. The Inworld key is still in the bundle until the
        with the same primary subtag (`zh-TW`), in Chrome's order (the system default comes first).
        Online voices such as Chrome's "Google …" voices never speak Standard, because they would
        send the page text to Google. None: state "error" (kind `noFreeVoice`), badge "?", and the
-       player says the language needs a premium voice; picking one reads the page. Then
-       `chrome.tts.speak(text, { voiceName, lang, onEvent })`; `start` → "playing", `word`
-       events → progress (`charIndex / text.length`), `end` → "ended", `error` → "error".
+       player says the language needs a premium voice; picking one reads the page. Then the
+       text is spoken sentence by sentence (brief 15), with the same chunks as Inworld
+       (`splitIntoChunks`, `src/voice/chunks.ts`): `chrome.tts.speak(chunk, { voiceName, lang,
+       onEvent })`, and the next chunk is spoken from the `end` event of the one before, with
+       the same voice. One utterance at a time keeps stop and pause simple, and Chrome refuses
+       an utterance over 32,768 characters ("Utterance length is too long."). Measured in
+       Chrome on this Mac, the next chunk starts 2–29 ms after the previous one ends; a speak
+       made while paused waits for resume. Chunks with no letter or digit are skipped. The
+       orchestrator still sees one read: `start` of the first chunk → "playing", `word` events
+       → progress (chunk start + `charIndex`, over the whole text), `end` of the last chunk →
+       "ended", `error` → "error". A stop bumps a token, so the next chunk never starts.
+       Worker lifetime: in Chrome 158 a 19.5-minute Standard read (22,000 characters) with the
+       popup closed and no debugger attached ran to the end without the service worker stopping;
+       the `chrome.tts` events keep it alive, so there is no keep-alive.
      - `inworld` (`src/voice/inworld.ts`): one `POST` with an `AbortController` (state stays
        "working" while it synthesizes), make sure the offscreen document exists, send it the
        base64 audio, and it plays; `playing` → "playing", `timeupdate` → progress (time /
@@ -82,8 +97,9 @@ paid and used only when picked. The Inworld key is still in the bundle until the
    offscreen document (after 30 s), the worker still holds the base64 audio and the paused
    time, so it recreates the document and seeks, with no new request. If the worker itself
    restarted while paused (the utterance is gone), or `PAUSE_METHOD = "restart"`, Play speaks
-   again from the start of the sentence that was playing, using the text saved in
-   `storage.session` (DECISIONS 19); for Inworld that is one new request for the rest.
+   again from the start of the sentence that was playing, using the text and position saved
+   in `storage.session` (DECISIONS 19; two keys since brief 15); for Inworld that is one new
+   request for the sentence and the chunks after it.
    **Worker restart during a read** (brief 14): the new worker finds the stored state "playing",
    shows it as paused, and before handling any command calls `silenceAfterRestart()`
    (`src/voice/providers.ts`), which asks every provider to `stopLeftover()`: `chrome.tts.stop()`,
@@ -101,12 +117,13 @@ paid and used only when picked. The Inworld key is still in the bundle until the
 5. **Language** (player select): saves the language for this site's hostname ("Auto" clears
    it), and if this tab is being read, restarts the read in that language.
 
-Every change goes through one `commit(state)`: save to `storage.session`, set the badge on that
+Every change goes through one `commit(state)`: save the state and position to `storage.session`
+(the text only when it changed, so per-word progress commits stay small), set the badge on that
 tab (language while playing or paused, "…", "!", "?", or the global look; OFF wins while the
 switch is off), and push the state to every open popup. A generation counter makes late events
 from a stopped or replaced utterance change nothing.
 
-**Chunked Inworld playback** (brief 09; `CHUNKED_PLAYBACK = true` in `constants.ts`, false
+**Chunked Inworld playback** (brief 09; the Standard voice uses the same chunks since brief 15; `CHUNKED_PLAYBACK = true` in `constants.ts`, false
 reverts to one whole-text request): `src/voice/chunks.ts` splits the text at sentence ends
 (。！？.!? and line breaks): one sentence per chunk (brief 10). A sentence shorter than
 `CHUNK_MIN` = 40 characters is merged with the next (if the result stays within `CHUNK_MAX`); a
@@ -167,8 +184,8 @@ Audio from the start. If Web Audio fails, it plays dry without effects or fades,
 | Module | Interface | Knows about |
 |---|---|---|
 | `src/extraction/` | `extractMainText(doc): ExtractedPage` | the DOM only. First the text a person sees on the live page (`visible.ts`: article root, first visible `h1`, visible `p`/`h2`/`h3`/`li`/`blockquote`; skips nav, aside, footer, header, figure, form, button, `aria-hidden`, and hidden or screen-reader-only text by `checkVisibility`, size and clip). Under 200 characters: `@mozilla/readability` on a clone, then `document.body.innerText`. |
-| `src/language/` | `detectLanguage(text, htmlLang): DetectedLanguage` | pure, no I/O |
-| `src/voice/` | `provider.ts`: `VoiceProvider` with `hasVoiceFor(lang)`, `speak(text, lang, voice, events)`, `pause`, `resume`, `stop`, `stopLeftover` (after a worker restart); events start, progress (character index), end, interrupted, error. `browser.ts` (`chrome.tts`, applies the voice's `browser` pitch/rate), `inworld.ts`, and `providers.ts` (`providerFor(voice)`, `ALL_PROVIDERS`, `silenceAfterRestart`) | the only files that produce sound; `inworld.ts` is the only file that knows Inworld |
+| `src/language/` | `detectLanguage(text, htmlLang): DetectedLanguage` (the orchestrator passes the first `LANGUAGE_SAMPLE_CHARS`) | pure, no I/O |
+| `src/voice/` | `provider.ts`: `VoiceProvider` with `hasVoiceFor(lang)`, `speak(text, lang, voice, events)`, `pause`, `resume`, `stop`, `stopLeftover` (after a worker restart); events start, progress (character index), end, interrupted, error. `browser.ts` (`chrome.tts`, applies the voice's `browser` pitch/rate, speaks chunk by chunk), `inworld.ts`, and `providers.ts` (`providerFor(voice)`, `ALL_PROVIDERS`, `silenceAfterRestart`) | the only files that produce sound; `inworld.ts` is the only file that knows Inworld |
 | `src/offscreen/` | messages `play` (base64, start time, `fade`) / `enqueue` / `clearQueue` / `setRate` / `pause` / `resume` / `stop` (`src/shared/offscreen-messages.ts`); reports `playing`, `time`, `ended`, `error` | MP3 playback, effects and the switch fade only |
 | `src/config/voices.ts` | `VOICES` (8 entries: key, label, group `free`/`fun`/`natural`, provider, designPrompt and inworldVoiceId for Inworld voices, browser preset), `DEFAULT_VOICE_KEY = "standard"`, `voiceByKey` | the one voice list |
 | `src/background/` | the orchestrator (player commands), `player-state.ts` (the one state, storage, port broadcast), icon state | chains the steps; checks flags and master switch |
@@ -217,8 +234,10 @@ external calls at all.
   `modelId: "inworld-tts-2"`, `language` (the language's `ttsLang`, e.g. `zh-CN`),
   `audioConfig: { audioEncoding: "MP3", bitRate: 64000 }`. No `timestampType` (brief 10: it
   adds latency; progress is time / duration). Response fields used: `audioContent` (base64
-  MP3), `usage.processedCharactersCount` (logged). Max 2,000 characters per request; reads are
-  capped at 1,500.
+  MP3), `usage.processedCharactersCount` (logged). Max 2,000 characters per request; every
+  request is one chunk of at most `CHUNK_MAX` (220) characters, so a whole article never meets
+  it (brief 15 removed the 1,500-character read cap). Premium cost per minute of listening is
+  unchanged: a chunk is synthesized only just before it plays, at most `CHUNKS_AHEAD` (2) ahead.
 - Non-2xx: the player shows "Inworld <status>: <message>" (Inworld's `message`, never the key).
 - Manifest: `host_permissions: ["https://api.inworld.ai/*"]`, permission `offscreen`.
 
