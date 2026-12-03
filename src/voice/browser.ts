@@ -1,12 +1,21 @@
 // The computer's own voice over chrome.tts: free, no Inworld call. Used by the Standard voice.
 // Only voices on this computer are used (remote: false): an online voice (Chrome's "Google …"
 // voices) would send the page text off the machine, so it never speaks the free voice.
+// The text is spoken one chunk (sentence) at a time, with the same chunks as Inworld
+// (src/voice/chunks.ts): each chunk is spoken when the one before it ends, so only one utterance
+// is ever in Chrome's hands and a long article never meets chrome.tts's utterance size limit.
 import { LANGUAGES, type SupportedLanguage } from "../config/languages";
 import type { VoiceEntry } from "../config/voices";
+import { splitIntoChunks, type TextChunk } from "./chunks";
 import type { SpeakEvents, VoiceProvider } from "./provider";
 
-/** Bumped by stop(), so a speak still looking up its voice never starts after a stop. */
+/**
+ * Bumped by stop() and by every speak(), so a speak still looking up its voice, or the next chunk
+ * of a stopped read, never starts after a stop.
+ */
 let speakToken = 0;
+/** A chunk with something to say: chrome.tts may never report the end of a blank utterance. */
+const SPEAKABLE = /[\p{L}\p{N}]/u;
 
 export const browserProvider: VoiceProvider = {
   /** True if a voice on this computer matches the language (zh-CN → any local "zh" voice). */
@@ -18,7 +27,12 @@ export const browserProvider: VoiceProvider = {
     void localVoiceFor(lang).then((voiceName) => {
       if (token !== speakToken) return; // stopped while looking up the voice
       if (voiceName === null) return events.onError("no voice on this computer for this language");
-      speakWith(voiceName, text, lang, voice.browser, speed, events);
+      const chunks = splitIntoChunks(text).filter((chunk) => SPEAKABLE.test(chunk.text));
+      if (chunks.length === 0) {
+        events.onStart();
+        return events.onEnd();
+      }
+      speakChunk({ token, voiceName, chunks, lang, preset: voice.browser, speed, events }, 0);
     });
   },
   setSpeed() {
@@ -59,22 +73,41 @@ async function localVoiceFor(lang: SupportedLanguage): Promise<string | null> {
   return (exact ?? sameLanguage)?.voiceName ?? null;
 }
 
-/** Speaks with exactly this voice, so Chrome can't fall back to another (possibly online) one. */
-function speakWith(voiceName: string, text: string, lang: SupportedLanguage, preset: VoiceEntry["browser"], speed: number, events: SpeakEvents): void {
-  chrome.tts.speak(text, {
-    voiceName,
-    lang: LANGUAGES[lang].ttsLang,
-    pitch: preset.pitch,
+/** One read: the chunks to speak and how, the same voice for all of them. */
+interface Read {
+  token: number;
+  voiceName: string;
+  chunks: TextChunk[];
+  lang: SupportedLanguage;
+  preset: VoiceEntry["browser"];
+  speed: number;
+  events: SpeakEvents;
+}
+
+/**
+ * Speaks chunk `index` with exactly the read's voice, so Chrome can't fall back to another
+ * (possibly online) one, and the next chunk when it ends. The orchestrator hears one read:
+ * onStart on the first chunk, progress as an index into the whole text, onEnd after the last.
+ */
+function speakChunk(read: Read, index: number): void {
+  const chunk = read.chunks[index];
+  const { events } = read;
+  const live = () => read.token === speakToken; // false once stopped or replaced
+  chrome.tts.speak(chunk.text, {
+    voiceName: read.voiceName,
+    lang: LANGUAGES[read.lang].ttsLang,
+    pitch: read.preset.pitch,
     // chrome.tts accepts 0.1 to 10.
-    rate: Math.min(10, Math.max(0.1, preset.rate * speed)),
+    rate: Math.min(10, Math.max(0.1, read.preset.rate * read.speed)),
     onEvent: (event) => {
+      if (!live()) return;
       switch (event.type) {
         case "start":
-          return events.onStart();
+          return index === 0 ? events.onStart() : events.onProgress(chunk.start);
         case "word":
-          return events.onProgress(event.charIndex ?? 0);
+          return events.onProgress(chunk.start + (event.charIndex ?? 0));
         case "end":
-          return events.onEnd();
+          return index + 1 < read.chunks.length ? speakChunk(read, index + 1) : events.onEnd();
         case "interrupted":
         case "cancelled":
           return events.onInterrupted();
@@ -84,7 +117,7 @@ function speakWith(voiceName: string, text: string, lang: SupportedLanguage, pre
     },
   }, () => {
     const err = chrome.runtime.lastError;
-    if (err) events.onError(err.message ?? "speech failed");
+    if (err && live()) events.onError(err.message ?? "speech failed");
   });
 }
 
