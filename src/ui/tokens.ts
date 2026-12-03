@@ -21,7 +21,7 @@ export const TOOLTIPS = {
   speaking: (nativeName: string, englishName: string, providerLabel: string) =>
     `Voice: reading in ${nativeName} · ${englishName}, read aloud by ${providerLabel}.`,
   unknownLanguage: "Voice: can't tell this page's language. Pick one in the player.",
-  noFreeVoice: "Voice: no free voice for this language on this computer.",
+  noFreeVoice: "Voice: this language needs a premium voice. Pick one in the player.",
   error: (reason: string) => `Voice: ${reason}. Open the player to try again.`,
   off: "Voice is off: no audio, no API calls. Switch it on in the player.",
 } as const;
@@ -31,7 +31,7 @@ export const ERROR_REASONS = {
   noText: "No readable text on this page",
   cannotRead: "Can't read this kind of page",
   unknownLanguage: "Can't tell this page's language. Pick one below",
-  noFreeVoice: "Your computer has no free voice for this language. Try a fun voice below",
+  noFreeVoice: "This language needs a premium voice",
   speechFailed: "The voice could not speak",
 } as const;
 

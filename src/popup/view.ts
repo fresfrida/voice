@@ -137,7 +137,8 @@ function statusText(state: PlayerState): string {
 }
 
 function toneOf(state: PlayerState): "normal" | "working" | "danger" {
-  if (state.status === "error") return "danger";
+  // No free voice is a notice (a premium voice reads it), not a failure: neutral grey.
+  if (state.status === "error") return state.error?.kind === "noFreeVoice" ? "normal" : "danger";
   const reading = state.status === "playing" || state.status === "paused";
   if (reading && state.notice === "switchFailed") return "danger";
   if (state.status === "working" || (state.status === "playing" && state.pendingVoice)) return "working";
